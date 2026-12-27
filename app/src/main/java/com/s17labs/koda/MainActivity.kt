@@ -22,6 +22,7 @@ import com.s17labs.koda.model.KodaMenuItem
 import com.s17labs.koda.model.OpenFile
 import java.io.File
 import java.io.FileWriter
+import java.io.IOException
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -137,6 +138,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         intent.data?.let { uri ->
             DebugLog.intent("Opening file from new intent (app running)", uri.toString())
             openFileFromUri(uri)
@@ -177,8 +179,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFolderSetupPrompt() {
-        pendingFileForSave = currentFile
-        pendingFileName = generateNewFileName()
+        if (pendingFileForSave == null) {
+            pendingFileForSave = currentFile
+        }
+        if (pendingFileName.isEmpty()) {
+            pendingFileName = generateNewFileName()
+        }
         CustomConfirmDialog(this)
             .setTitle(getString(R.string.setup_save_folder))
             .setMessage(getString(R.string.setup_save_folder_message))
@@ -186,8 +192,10 @@ class MainActivity : AppCompatActivity() {
                 openDefaultFolderPicker()
             }
             .setNegativeButton(getString(R.string.later)) {
-                pendingFileForSave = null
-                pendingFileName = ""
+                completePendingSave(false)
+            }
+            .setOnCancelClickListener {
+                completePendingSave(false)
             }
             .show()
     }
@@ -237,6 +245,15 @@ class MainActivity : AppCompatActivity() {
         editorScrollView.wrapLines = wrapLines
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (openFiles.any { it.isModified }) {
+            handleExit()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         if (prefs.getBoolean("auto_save", false)) {
@@ -263,7 +280,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveAllModifiedFiles() {
         for (file in openFiles) {
-            if (file.isModified && file.content.isNotEmpty() && !file.isNew && file.path != null) {
+            if (file.isModified && !file.isNew && file.path != null) {
                 writeToFile(file, false)
             }
         }
@@ -464,7 +481,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         
-        val untitledFile = openFiles.find { it.isNew }
+        val untitledFile = openFiles.find { it.isNew && !it.isModified && it.content.isEmpty() }
         if (untitledFile != null) {
             try {
                 tryTakePersistablePermission(uri)
@@ -537,38 +554,65 @@ class MainActivity : AppCompatActivity() {
     
     private fun tryTakePersistablePermission(uri: Uri) {
         try {
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             contentResolver.takePersistableUriPermission(uri, takeFlags)
         } catch (e: SecurityException) {
-            DebugLog.w("Could not take persistable permission (may not be granted)")
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e2: SecurityException) {
+                DebugLog.w("Could not take persistable permission (may not be granted)")
+            }
         }
     }
 
     private fun saveCurrentFile(isAutoSave: Boolean = false) {
         val file = currentFile ?: return
-        
-        if (file.content.isEmpty() && !isAutoSave) {
-            Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show()
-            return
-        }
-        
-        if (isAutoSave && !file.isModified) {
-            return
-        }
-        
-        if (file.isNew || file.path == null) {
-            if (!isAutoSave) {
-                val defaultFolderUri = prefs.getString("default_save_folder_uri", null)
-                if (defaultFolderUri != null) {
-                    pendingFileForSave = file
-                    pendingFileName = generateNewFileName()
-                    showFileNameInputForSave(Uri.parse(defaultFolderUri))
-                } else {
-                    showFolderSetupPrompt()
-                }
+        if (isAutoSave) {
+            if (file.isModified && !file.isNew && file.path != null) {
+                writeToFile(file, true)
             }
+            return
+        }
+        saveFile(file) { }
+    }
+
+    // Saves one file, running the filename/folder flow for new files.
+    // onComplete reports whether the content actually reached disk, so
+    // callers (close tab, exit) only proceed after a real save.
+    private fun saveFile(file: OpenFile, onComplete: (Boolean) -> Unit) {
+        if (file == currentFile) {
+            file.content = textEditor.text.toString()
+            file.isModified = file.content != file.originalContent
+        }
+        if (!file.isNew && file.path != null) {
+            onComplete(writeToFile(file, true))
+            return
+        }
+        pendingFileForSave = file
+        pendingSaveCompletion = onComplete
+        val defaultFolderUri = prefs.getString("default_save_folder_uri", null)
+        if (defaultFolderUri != null) {
+            pendingFileName = generateNewFileName()
+            showFileNameInputForSave(Uri.parse(defaultFolderUri))
         } else {
-            writeToFile(file, true)
+            showFolderSetupPrompt()
+        }
+    }
+
+    private fun saveFilesThenExit(files: List<OpenFile>, index: Int = 0) {
+        if (index >= files.size) {
+            finish()
+            return
+        }
+        saveFile(files[index]) { saved ->
+            if (saved) {
+                saveFilesThenExit(files, index + 1)
+            }
+            // A cancelled or failed save keeps the app open with the
+            // remaining unsaved tabs intact.
         }
     }
 
@@ -590,83 +634,113 @@ class MainActivity : AppCompatActivity() {
             .setDefaultText(defaultName)
             .setOnOkClickListener { fileName ->
                 saveFileToDirectory(file, fileName, folderUri)
-                pendingFileName = ""
-                pendingFileForSave = null
             }
             .setOnCancelClickListener {
-                pendingFileName = ""
-                pendingFileForSave = null
+                completePendingSave(false)
             }
             .show()
     }
 
     private fun saveToSelectedDirectory(directoryUri: Uri) {
-        val file = pendingFileForSave ?: currentFile ?: return
-        val fileName = pendingFileName
-        saveFileToDirectory(file, fileName, directoryUri)
-        pendingFileName = ""
-        pendingFileForSave = null
+        val file = pendingFileForSave ?: currentFile
+        if (file == null) {
+            completePendingSave(false)
+            return
+        }
+        saveFileToDirectory(file, pendingFileName, directoryUri)
     }
 
     private fun saveFileToDirectory(file: OpenFile, fileName: String, directoryUri: Uri) {
         if (fileName.isEmpty()) {
             Toast.makeText(this, R.string.save_location_required, Toast.LENGTH_SHORT).show()
+            completePendingSave(false)
             return
         }
-        
+
         try {
             val directory = DocumentFile.fromTreeUri(this, directoryUri)
             if (directory == null || !directory.isDirectory) {
                 Toast.makeText(this, R.string.save_location_required, Toast.LENGTH_SHORT).show()
+                completePendingSave(false)
                 return
             }
-            
+
             val existingFile = directory.findFile(fileName)
-            if (existingFile != null) {
-                CustomConfirmDialog(this)
-                    .setTitle(getString(R.string.file_exists, fileName))
-                    .setMessage(getString(R.string.file_exists_message))
-                    .setPositiveButton(getString(R.string.replace)) {
-                        doSaveFileToDirectory(file, fileName, directoryUri)
-                    }
-                    .setNegativeButton(getString(R.string.cancel)) { }
-                    .show()
-            } else {
-                doSaveFileToDirectory(file, fileName, directoryUri)
+            when {
+                existingFile == null -> doSaveFileToDirectory(file, fileName, directoryUri)
+                !existingFile.isFile -> {
+                    Toast.makeText(this, R.string.folder_exists, Toast.LENGTH_SHORT).show()
+                    completePendingSave(false)
+                }
+                else -> {
+                    CustomConfirmDialog(this)
+                        .setTitle(getString(R.string.file_exists, fileName))
+                        .setMessage(getString(R.string.file_exists_message))
+                        .setPositiveButton(getString(R.string.replace)) {
+                            doSaveFileToDirectory(file, fileName, directoryUri)
+                        }
+                        .setNegativeButton(getString(R.string.cancel)) {
+                            completePendingSave(false)
+                        }
+                        .setOnCancelClickListener {
+                            completePendingSave(false)
+                        }
+                        .show()
+                }
             }
         } catch (e: Exception) {
             DebugLog.e("Error saving file", e)
             Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
+            completePendingSave(false)
         }
     }
 
     private fun doSaveFileToDirectory(file: OpenFile, fileName: String, directoryUri: Uri) {
+        var createdFile: DocumentFile? = null
         try {
-            val directory = DocumentFile.fromTreeUri(this, directoryUri) ?: return
-            
+            val directory = DocumentFile.fromTreeUri(this, directoryUri)
+                ?: throw IOException("Save folder is no longer available")
+
             val existingFile = directory.findFile(fileName)
-            existingFile?.delete()
-            
-            val mimeType = getMimeType(fileName)
-            val newFile = directory.createFile(mimeType, fileName)
-            if (newFile != null) {
-                contentResolver.openOutputStream(newFile.uri)?.use { output ->
-                    output.write(file.content.toByteArray())
+            val targetFile: DocumentFile
+            if (existingFile != null) {
+                // Replace in place. Deleting first would lose the original
+                // if creating or writing the new file then failed.
+                if (!existingFile.isFile) {
+                    Toast.makeText(this, R.string.folder_exists, Toast.LENGTH_SHORT).show()
+                    completePendingSave(false)
+                    return
                 }
-                file.name = fileName
-                file.path = newFile.uri.toString()
-                file.isModified = false
-                file.isNew = false
-                file.originalContent = file.content
-                updateTabTitle(file)
-                DebugLog.fileSave(fileName, newFile.uri.toString())
-                Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
+                targetFile = existingFile
             } else {
-                Toast.makeText(this, getString(R.string.error_saving, "Could not create file"), Toast.LENGTH_SHORT).show()
+                val mimeType = getMimeType(fileName)
+                createdFile = directory.createFile(mimeType, fileName)
+                    ?: throw IOException("Could not create file")
+                targetFile = createdFile
             }
+
+            val output = contentResolver.openOutputStream(targetFile.uri, "wt")
+                ?: throw IOException("Could not open file for writing")
+            output.use { it.write(file.content.toByteArray()) }
+
+            file.name = targetFile.name ?: fileName
+            file.path = targetFile.uri.toString()
+            file.isModified = false
+            file.isNew = false
+            file.originalContent = file.content
+            updateTabTitle(file)
+            DebugLog.fileSave(file.name, targetFile.uri.toString())
+            Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
+            completePendingSave(true)
         } catch (e: Exception) {
+            // Do not leave a half-created empty file behind on failure.
+            try {
+                createdFile?.delete()
+            } catch (ignored: Exception) {
+            }
             DebugLog.e("Error saving file", e)
             Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
+            completePendingSave(false)
         }
     }
 
@@ -693,14 +767,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun writeToFile(openFile: OpenFile, showToast: Boolean = true) {
-        try {
-            val path = openFile.path ?: return
-            
+    private fun writeToFile(openFile: OpenFile, showToast: Boolean = true): Boolean {
+        return try {
+            val path = openFile.path ?: return false
+
             if (path.startsWith("content://")) {
-                contentResolver.openOutputStream(Uri.parse(path))?.use { output ->
-                    output.write(openFile.content.toByteArray())
-                }
+                val output = contentResolver.openOutputStream(Uri.parse(path), "wt")
+                    ?: throw IOException("Could not open file for writing")
+                output.use { it.write(openFile.content.toByteArray()) }
             } else {
                 val f = File(path)
                 FileWriter(f).use { it.write(openFile.content) }
@@ -713,9 +787,11 @@ class MainActivity : AppCompatActivity() {
             if (showToast) {
                 Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
             }
+            true
         } catch (e: Exception) {
             DebugLog.e("Error saving file", e)
             Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
+            false
         }
     }
 
@@ -765,12 +841,11 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(getString(R.string.unsaved_changes))
                 .setMessage(getString(R.string.save_changes, file.name))
                 .setPositiveButton(getString(R.string.save)) {
-                    if (file.isNew || file.path == null) {
-                        saveFileAsForTab(file)
-                    } else {
-                        writeToFile(file)
+                    saveFile(file) { saved ->
+                        if (saved) {
+                            removeTab(file)
+                        }
                     }
-                    removeTab(file)
                 }
                 .setNegativeButton(getString(R.string.dont_save)) {
                     removeTab(file)
@@ -781,31 +856,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveFileAsForTab(file: OpenFile) {
-        pendingFileForSave = file
-        CustomTextInputDialog(this)
-            .setTitle(getString(R.string.enter_file_name))
-            .setHint(getString(R.string.file_name_hint))
-            .setDefaultText(file.name)
-            .setOnOkClickListener { fileName ->
-                pendingFileName = fileName
-                openDirectoryPicker()
-            }
-            .setOnCancelClickListener {
-                pendingFileForSave = null
-            }
-            .show()
-    }
-
     private fun saveFileAs() {
         val file = currentFile ?: return
-        
-        if (file.content.isEmpty()) {
-            Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show()
-            return
-        }
-        
         pendingFileForSave = file
+        pendingSaveCompletion = null
         CustomTextInputDialog(this)
             .setTitle(getString(R.string.enter_file_name))
             .setHint(getString(R.string.file_name_hint))
@@ -815,13 +869,22 @@ class MainActivity : AppCompatActivity() {
                 openDirectoryPicker()
             }
             .setOnCancelClickListener {
-                pendingFileForSave = null
+                completePendingSave(false)
             }
             .show()
     }
 
     private var pendingFileForSave: OpenFile? = null
     private var pendingFileName: String = ""
+    private var pendingSaveCompletion: ((Boolean) -> Unit)? = null
+
+    private fun completePendingSave(saved: Boolean) {
+        val completion = pendingSaveCompletion
+        pendingSaveCompletion = null
+        pendingFileForSave = null
+        pendingFileName = ""
+        completion?.invoke(saved)
+    }
 
     private fun removeTab(file: OpenFile) {
         val index = openFiles.indexOf(file)
@@ -878,75 +941,42 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_SAVE_DIRECTORY && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                contentResolver.takePersistableUriPermission(uri, takeFlags)
+        if (requestCode == REQUEST_SAVE_DIRECTORY) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri != null) {
+                try {
+                    val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    contentResolver.takePersistableUriPermission(uri, takeFlags)
+                } catch (e: Exception) {
+                    DebugLog.w("Could not take persistable permission")
+                }
                 saveToSelectedDirectory(uri)
-            } ?: run {
-                pendingFileName = ""
-                pendingFileForSave = null
+            } else {
+                completePendingSave(false)
             }
         }
-        if (requestCode == REQUEST_SAVE_DEFAULT_FOLDER && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        if (requestCode == REQUEST_SAVE_DEFAULT_FOLDER) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (uri != null) {
+                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 try {
                     contentResolver.takePersistableUriPermission(uri, takeFlags)
                 } catch (e: Exception) {
                     DebugLog.w("Could not take persistable permission")
                 }
                 prefs.edit().putString("default_save_folder_uri", uri.toString()).apply()
-                
+
                 if (pendingFileForSave != null) {
                     showFileNameInputForSave(uri)
                 } else {
                     val folderName = formatFolderPath(uri)
                     Toast.makeText(this, getString(R.string.folder_selected_to, folderName), Toast.LENGTH_SHORT).show()
                 }
+            } else {
+                completePendingSave(false)
             }
-        } else if (requestCode == REQUEST_SAVE_DEFAULT_FOLDER && resultCode == RESULT_CANCELED) {
-            pendingFileName = ""
-            pendingFileForSave = null
-        }
-        if (requestCode == REQUEST_SAVE_FILE && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                currentFile?.let { file ->
-                    try {
-                        contentResolver.openOutputStream(uri)?.use { output ->
-                            output.write(file.content.toByteArray())
-                        }
-                        file.isModified = false
-                        file.isNew = false
-                        file.originalContent = file.content
-                        updateTabTitle(file)
-                        Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        DebugLog.e("Error saving file (tab)", e)
-                        Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
-        if (requestCode == REQUEST_SAVE_FILE_TAB && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                pendingFileForSave?.let { file ->
-                    try {
-                        contentResolver.openOutputStream(uri)?.use { output ->
-                            output.write(file.content.toByteArray())
-                        }
-                        file.isModified = false
-                        file.isNew = false
-                        file.originalContent = file.content
-                        updateTabTitle(file)
-                        Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        DebugLog.e("Error saving file (tab save as)", e)
-                        Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-            pendingFileForSave = null
         }
         if (requestCode == REQUEST_OPEN_FILE && resultCode == RESULT_OK) {
             data?.data?.let { uri ->
@@ -976,8 +1006,7 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(getString(R.string.unsaved_changes))
                 .setMessage(getString(R.string.unsaved_changes_message))
                 .setPositiveButton(getString(R.string.save_and_exit)) {
-                    saveCurrentFile()
-                    finish()
+                    saveFilesThenExit(openFiles.filter { it.isModified })
                 }
                 .setNegativeButton(getString(R.string.exit_without_saving)) {
                     finish()
@@ -1013,8 +1042,6 @@ class MainActivity : AppCompatActivity() {
     
     companion object {
         private const val REQUEST_SAVE_DIRECTORY = 100
-        private const val REQUEST_SAVE_FILE = 101
-        private const val REQUEST_SAVE_FILE_TAB = 103
         private const val REQUEST_OPEN_FILE = 102
         private const val REQUEST_OPEN_MULTIPLE_FILES = 104
         private const val REQUEST_SAVE_DEFAULT_FOLDER = 105

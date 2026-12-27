@@ -45,7 +45,8 @@
     <string name="setting_save_folder_default">Click to select a default save folder</string>
     <string name="setting_save_folder_changed">Save folder changed</string>
     <string name="select_folder">Select Folder</string>
-    <string name="file_exists">File Exists</string>
+    <string name="file_exists">File Exists: %1$s</string>
+    <string name="folder_exists">A folder with this name already exists</string>
     <string name="file_exists_message">A file with this name already exists. Do you want to replace it?</string>
     <string name="replace">Replace</string>
     <string name="choose_folder">Choose Folder</string>
@@ -85,7 +86,6 @@
     <string name="save_location_required">Please select a save location</string>
 
     <!-- Messages -->
-    <string name="nothing_to_save">Nothing to save</string>
     <string name="file_saved">File saved</string>
     <string name="error_saving">Error saving file: %1$s</string>
     <string name="error_opening">Error opening file: %1$s</string>

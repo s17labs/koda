@@ -78,12 +78,12 @@
     <string name="file_name_hint">Názov súboru</string>
     <string name="select_save_location">Vybrať umiestnenie na uloženie</string>
     <string name="save_location_required">Prosím vyberte umiestnenie na uloženie</string>
-    <string name="file_exists">Súbor existuje</string>
+    <string name="file_exists">Súbor existuje: %1$s</string>
+    <string name="folder_exists">Priečinok s týmto názvom už existuje</string>
     <string name="file_exists_message">Súbor s týmto názvom už existuje. Chcete ho nahradiť?</string>
     <string name="replace">Nahradiť</string>
     
     <!-- Messages -->
-    <string name="nothing_to_save">Nie je čo ukladať</string>
     <string name="file_saved">Súbor uložený</string>
     <string name="error_saving">Chyba pri ukladaní: %1$s</string>
     <string name="error_opening">Chyba pri otváraní: %1$s</string>

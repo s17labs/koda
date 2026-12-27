@@ -27,7 +27,13 @@ class OpenFileTest {
     fun roundTrip_contentWithPipes_keepsFullContent() {
         val content = "# Palette\n\n| Token | Hex | Role |\n| Ink | #0F1A2E | dark |"
         val restored = OpenFile.fromJson(
-            OpenFile(name = "palette.md", path = "content://doc/2", content = content).toJson()
+            OpenFile(
+                name = "palette.md",
+                path = "content://doc/2",
+                content = content,
+                originalContent = content,
+                isNew = false
+            ).toJson()
         )
         assertNotNull(restored)
         assertEquals(content, restored!!.content)
@@ -38,11 +44,19 @@ class OpenFileTest {
     fun roundTrip_backslashesAndPipes() {
         val content = "back\\slash|pipe\\\\end"
         val restored = OpenFile.fromJson(
-            OpenFile(name = "a|b.txt", path = "content://doc/3", content = content).toJson()
+            OpenFile(
+                name = "a|b.txt",
+                path = "content://doc/3",
+                content = content,
+                originalContent = content,
+                isNew = false
+            ).toJson()
         )
         assertNotNull(restored)
         assertEquals("a|b.txt", restored!!.name)
         assertEquals(content, restored.content)
+        assertEquals(content, restored.originalContent)
+        assertFalse(restored.isModified)
     }
 
     @Test
@@ -54,6 +68,24 @@ class OpenFileTest {
         assertNull(restored!!.path)
         assertTrue(restored.isNew)
         assertEquals("x|y", restored.content)
+    }
+
+    @Test
+    fun roundTrip_unsavedEdits_stayModified() {
+        val restored = OpenFile.fromJson(
+            OpenFile(
+                name = "notes.txt",
+                path = "content://doc/4",
+                content = "edited | text\\here",
+                originalContent = "saved | text",
+                isModified = true,
+                isNew = false
+            ).toJson()
+        )
+        assertNotNull(restored)
+        assertEquals("edited | text\\here", restored!!.content)
+        assertEquals("saved | text", restored.originalContent)
+        assertTrue(restored.isModified)
     }
 
     @Test

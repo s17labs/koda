@@ -10,11 +10,29 @@ data class OpenFile(
     var isNew: Boolean = true
 ) {
     fun toJson(): String {
-        return "${escape(name)}|${escape(path ?: "")}|${escape(content)}"
+        // v2 keeps the on-disk original alongside the edited content, so a
+        // restored tab with unsaved edits stays marked modified instead of
+        // looking clean. Legacy sessions have no prefix and parse below.
+        return "v2:${escape(name)}|${escape(path ?: "")}|${escape(originalContent)}|${escape(content)}"
     }
 
     companion object {
         fun fromJson(data: String): OpenFile? {
+            if (data.startsWith("v2:")) {
+                val parts = splitEscaped(data.removePrefix("v2:"))
+                if (parts.size < 4) return null
+                val path = unescape(parts[1])
+                val originalContent = unescape(parts[2])
+                val content = unescape(parts.subList(3, parts.size).joinToString("|"))
+                return OpenFile(
+                    name = unescape(parts[0]),
+                    path = path.ifEmpty { null },
+                    content = content,
+                    originalContent = originalContent,
+                    isModified = content != originalContent,
+                    isNew = path.isEmpty()
+                )
+            }
             val parts = splitEscaped(data)
             if (parts.size < 3) return null
             // Sessions saved before escaping existed contain raw pipes:
