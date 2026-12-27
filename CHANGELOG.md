@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Fix several ways unsaved text could be lost: opening a file no longer overwrites an unsaved untitled tab, closing a tab or exiting only proceeds after every save actually succeeds (cancelling a save keeps the tab and the app open), the back button asks before discarding unsaved changes, a restored last file keeps its modified state, an emptied file can be saved, and replacing a file writes in place instead of deleting the original first. Failed writes no longer report "File saved".
+
 ## [0.1.3] - 2026-10-28
 
 - Improve dialog backgrounds, borders, margins, title spacing and button placement. Long button labels stack when needed, and two-button dialogs have one primary action.

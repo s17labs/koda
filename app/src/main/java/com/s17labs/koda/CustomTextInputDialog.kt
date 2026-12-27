@@ -80,6 +80,10 @@ class CustomTextInputDialog(context: Context) {
             dialog.dismiss()
         }
 
+        dialog.setOnCancelListener {
+            onCancelListener?.invoke()
+        }
+
         editText.postDelayed({
             editText.requestFocus()
             val imm = dialog.context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager

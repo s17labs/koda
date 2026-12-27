@@ -15,6 +15,7 @@ class CustomConfirmDialog(context: Context) {
     private var negativeText: String = ""
     private var onPositiveListener: (() -> Unit)? = null
     private var onNegativeListener: (() -> Unit)? = null
+    private var onCancelListener: (() -> Unit)? = null
 
     fun setTitle(title: String): CustomConfirmDialog {
         this.title = title
@@ -35,6 +36,13 @@ class CustomConfirmDialog(context: Context) {
     fun setNegativeButton(text: String, listener: () -> Unit): CustomConfirmDialog {
         this.negativeText = text
         this.onNegativeListener = listener
+        return this
+    }
+
+    // Back / outside-tap dismissal. Unset by default, so dismissing an
+    // unsaved-changes prompt never counts as choosing the negative action.
+    fun setOnCancelClickListener(listener: () -> Unit): CustomConfirmDialog {
+        this.onCancelListener = listener
         return this
     }
 
@@ -61,6 +69,10 @@ class CustomConfirmDialog(context: Context) {
         negativeBtn.setOnClickListener {
             onNegativeListener?.invoke()
             dialog.dismiss()
+        }
+
+        dialog.setOnCancelListener {
+            onCancelListener?.invoke()
         }
     }
 }

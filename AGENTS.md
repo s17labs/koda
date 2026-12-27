@@ -50,7 +50,7 @@ app/src/main/java/com/s17labs/koda/
   CustomToggleView.kt    # custom toggle switch view for settings rows
   model/
     OpenFile.kt          # tab model: id/name/path/content/originalContent/isModified/isNew,
-                         # plus pipe-delimited toJson/fromJson used to persist "last file"
+                         # plus pipe-delimited v2 toJson/fromJson (name|path|original|content) used to persist "last file" with its modified state
     MenuItem.kt          # menu item model for the main menu
 ```
 
@@ -161,7 +161,7 @@ PR rules:
 
 ## Gotchas
 
-- `OpenFile.toJson/fromJson` is pipe-delimited (`name|path|content`) with escaping (`\|` / `\\`) and backward-compatible re-joining of `parts[2..]` (`app/src/main/java/com/s17labs/koda/model/OpenFile.kt:33-76`), not real JSON. Content containing `|` is now preserved; still handle with care when touching session restore and keep escaping in sync.
+- `OpenFile.toJson/fromJson` is pipe-delimited with escaping (`\|` / `\\`), not real JSON. Current sessions are `v2:name|path|originalContent|content`, so a restored tab with unsaved edits stays modified; legacy `name|path|content` sessions (including pre-escaping raw pipes, re-joined from `parts[2..]`) still parse and restore clean. Handle with care when touching session restore and keep escaping in sync.
 - ABI splits are enabled and x86/x86_64 outputs are intentionally deleted during release packaging (`app/build.gradle.kts:74-79`, `.github/workflows/release.yml:111-113`) — do not "fix" the missing universal APK.
 - Release APKs are signed via `signing/release.keystore` (PKCS12, alias `koda`, password `koda-public`, committed publicly like `s17labs/pebbledo`) with optional override via `keystore.properties` / `ANDROID_KEYSTORE_B64` secrets (`app/build.gradle.kts:13-57`). Switching signing keys later requires uninstall/reinstall for users.
 - The dependency set is old (appcompat 1.2.0, Kotlin stdlib 1.8.10, JVM target 1.8); keep changes compatible instead of modernizing versions opportunistically.
