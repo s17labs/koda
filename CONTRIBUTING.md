@@ -38,7 +38,7 @@ Use JDK 17, Android SDK 33 and the included Gradle 7.6.4 wrapper. The app uses K
 
 Debug APKs are written under `app/build/outputs/apk/debug/`. The repository enables ABI-specific outputs and does not configure a separate debug application ID by default. Installing a normal debug build may conflict with an installed release; use a separate application ID when preparing a side-by-side test build.
 
-CI builds debug APKs and runs JVM tests. Device tests and lint require separate execution. Lint currently reports existing issues with the menu tint attribute, the Slovak `file_exists` format string and two app-link URL declarations; distinguish these from regressions in your changes.
+CI builds debug and release APKs, runs JVM tests and lint. Device tests require separate execution on a device or emulator.
 
 `EditorScrollViewTest` covers scrolling on both axes, diagonal gestures, wrapping, viewport/font changes, caret visibility, pointer switching, fling reset, mouse input, accessibility and saved state. `SelectionDragTest` uses real touch gestures against the editor to cover continuous handle dragging, initial long-press drags in both directions, keyboard resizing, reaching the final character, viewport stability after release and independently dragging both handles on short selections near either screen edge. When changing the editor viewport or selection handling, run the device tests as well as JVM tests.
 

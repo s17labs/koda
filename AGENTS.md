@@ -16,13 +16,14 @@ Storage Access Framework, with unsaved-changes prompts, autosave, WakeLock suppo
 
 ```bash
 chmod +x gradlew && ./gradlew assembleDebug      # build debug APKs (per-ABI)
-./gradlew testDebugUnitTest                      # unit tests (placeholder ExampleUnitTest sourceset)
+./gradlew testDebugUnitTest                      # unit tests (OpenFile session format)
 ./gradlew connectedDebugAndroidTest             # device tests; requires a compatible emulator/device
 ./gradlew lintDebug                              # Android lint (not part of CI)
 ```
 
-- CI (`.github/workflows/ci.yml`) runs `assembleDebug` + `testDebugUnitTest` (JDK 17) on every push to `main` and every
-  PR, uploading the arm64-v8a debug APK as an artifact; the `build` check is required by branch protection.
+- CI (`.github/workflows/ci.yml`) runs `assembleDebug`, `assembleRelease`, `testDebugUnitTest` and `lintDebug`
+  (JDK 17) on every push to `main` and every PR, uploading the arm64-v8a debug APK as an artifact; the `build`
+  check is required by branch protection. Release builds are minified with resource shrinking.
   `debug.yml` remains a manual `assembleDebug` artifact builder (now with `wrapper-validation` + `setup-gradle` caching like CI/release).
   `release.yml` is now **tag-triggered** (`push: tags: ['v*']`, plus `workflow_dispatch`): it validates the Gradle wrapper,
   sets up JDK 17 + Android SDK, configures signing (secrets `ANDROID_KEYSTORE_B64`/`ANDROID_KEYSTORE_PASSWORD`/`ANDROID_KEY_ALIAS`/`ANDROID_KEY_PASSWORD` win, else the committed public `signing/release.keystore` — alias `koda`, password `koda-public`), builds `assembleDebug` + `assembleRelease` (`signingConfig` from `app/build.gradle.kts:39-71`), stages `Koda.<version>.arm64-v8a.apk` + `Koda.<version>.armeabi-v7a.apk` and publishes them directly to the GitHub Release via `softprops/action-gh-release`. No `release-apks.zip` or `checksums.txt` is produced.
@@ -164,4 +165,4 @@ PR rules:
 - `OpenFile.toJson/fromJson` is pipe-delimited with escaping (`\|` / `\\`), not real JSON. Current sessions are `v2:name|path|originalContent|content`, so a restored tab with unsaved edits stays modified; legacy `name|path|content` sessions (including pre-escaping raw pipes, re-joined from `parts[2..]`) still parse and restore clean. Handle with care when touching session restore and keep escaping in sync.
 - ABI splits are enabled and x86/x86_64 outputs are intentionally deleted during release packaging (`app/build.gradle.kts:74-79`, `.github/workflows/release.yml:111-113`) — do not "fix" the missing universal APK.
 - Release APKs are signed via `signing/release.keystore` (PKCS12, alias `koda`, password `koda-public`, committed publicly like `s17labs/pebbledo`) with optional override via `keystore.properties` / `ANDROID_KEYSTORE_B64` secrets (`app/build.gradle.kts:13-57`). Switching signing keys later requires uninstall/reinstall for users.
-- The dependency set is old (appcompat 1.2.0, Kotlin stdlib 1.8.10, JVM target 1.8); keep changes compatible instead of modernizing versions opportunistically.
+- The dependency set is old and deliberately small (appcompat 1.2.0, documentfile 1.0.1, JVM target 1.8); keep changes compatible instead of modernizing versions opportunistically. Material, ConstraintLayout, RecyclerView and core-ktx were removed as unused in 2026-12; do not re-add them without a real use.
