@@ -23,7 +23,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           # Same workaround as ci.yml: the obsolete `tools` package was
           # removed from the SDK repo and breaks the default install.
