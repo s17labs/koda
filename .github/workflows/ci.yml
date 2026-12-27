@@ -42,7 +42,14 @@ jobs:
       - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v4
 
+      # PRs stay fast: debug build, tests and lint. Pushes to main (and
+      # manual runs) also build the minified release APK.
       - name: Build, test and lint
+        if: github.event_name == 'pull_request'
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --stacktrace
+
+      - name: Build, test and lint (with release)
+        if: github.event_name != 'pull_request'
         run: ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug --stacktrace
 
       - name: Upload APK artifact

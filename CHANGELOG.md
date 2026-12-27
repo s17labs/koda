@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Fix several ways unsaved text could be lost: opening a file no longer overwrites an unsaved untitled tab, closing a tab or exiting only proceeds after every save actually succeeds (cancelling a save keeps the tab and the app open), the back button asks before discarding unsaved changes, a restored last file keeps its modified state, an emptied file can be saved, and replacing a file writes in place instead of deleting the original first. Failed writes no longer report "File saved".
-- Build and dependency cleanup: removed unused Material, ConstraintLayout, RecyclerView and core-ktx dependencies, enabled release minification and resource shrinking for a smaller APK, CI now also runs lint and a release build, the manual debug workflow works again, placeholder tests are gone, and app data (including the last opened file) is no longer included in Android backups.
+- Build and dependency cleanup: removed unused Material, ConstraintLayout, RecyclerView and core-ktx dependencies, enabled release minification and resource shrinking for a smaller APK, CI now also runs lint on pull requests and a release build on main, the manual debug workflow works again, placeholder tests are gone, and app data (including the last opened file) is no longer included in Android backups.
 
 ## [0.1.3] - 2026-10-28
 

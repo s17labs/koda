@@ -100,6 +100,17 @@ class OpenFileTest {
     }
 
     @Test
+    fun legacySession_filenameStartingWithV2Marker_restores() {
+        // A legacy filename starting with "v2:" is not a v2 session.
+        val legacy = "v2:notes.txt|content://doc/9|hello"
+        val restored = OpenFile.fromJson(legacy)
+        assertNotNull(restored)
+        assertEquals("v2:notes.txt", restored!!.name)
+        assertEquals("content://doc/9", restored.path)
+        assertEquals("hello", restored.content)
+    }
+
+    @Test
     fun malformedData_returnsNull() {
         assertNull(OpenFile.fromJson("no-delimiters"))
         assertNull(OpenFile.fromJson("only|one"))

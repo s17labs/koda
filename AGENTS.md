@@ -18,10 +18,10 @@ Storage Access Framework, with unsaved-changes prompts, autosave, WakeLock suppo
 chmod +x gradlew && ./gradlew assembleDebug      # build debug APKs (per-ABI)
 ./gradlew testDebugUnitTest                      # unit tests (OpenFile session format)
 ./gradlew connectedDebugAndroidTest             # device tests; requires a compatible emulator/device
-./gradlew lintDebug                              # Android lint (not part of CI)
+./gradlew lintDebug                              # Android lint (also runs in CI)
 ```
 
-- CI (`.github/workflows/ci.yml`) runs `assembleDebug`, `assembleRelease`, `testDebugUnitTest` and `lintDebug`
+- CI (`.github/workflows/ci.yml`) runs `assembleDebug`, `testDebugUnitTest` and `lintDebug` on pull requests, plus `assembleRelease` on pushes to main and manual runs
   (JDK 17) on every push to `main` and every PR, uploading the arm64-v8a debug APK as an artifact; the `build`
   check is required by branch protection. Release builds are minified with resource shrinking.
   `debug.yml` remains a manual `assembleDebug` artifact builder (now with `wrapper-validation` + `setup-gradle` caching like CI/release).
@@ -162,7 +162,7 @@ PR rules:
 
 ## Gotchas
 
-- `OpenFile.toJson/fromJson` is pipe-delimited with escaping (`\|` / `\\`), not real JSON. Current sessions are `v2:name|path|originalContent|content`, so a restored tab with unsaved edits stays modified; legacy `name|path|content` sessions (including pre-escaping raw pipes, re-joined from `parts[2..]`) still parse and restore clean. Handle with care when touching session restore and keep escaping in sync.
+- `OpenFile.toJson/fromJson` is pipe-delimited with escaping (`\|` / `\\`), not real JSON. Current sessions are `v2` + newline + `name|path|originalContent|content` (the unreleased `v2:` marker is still accepted when its four-field layout validates, so a legacy filename starting with `v2:` falls back to legacy parsing), so a restored tab with unsaved edits stays modified; legacy `name|path|content` sessions (including pre-escaping raw pipes, re-joined from `parts[2..]`) still parse and restore clean. Handle with care when touching session restore and keep escaping in sync.
 - ABI splits are enabled and x86/x86_64 outputs are intentionally deleted during release packaging (`app/build.gradle.kts:74-79`, `.github/workflows/release.yml:111-113`) — do not "fix" the missing universal APK.
 - Release APKs are signed via `signing/release.keystore` (PKCS12, alias `koda`, password `koda-public`, committed publicly like `s17labs/pebbledo`) with optional override via `keystore.properties` / `ANDROID_KEYSTORE_B64` secrets (`app/build.gradle.kts:13-57`). Switching signing keys later requires uninstall/reinstall for users.
 - The dependency set is old and deliberately small (appcompat 1.2.0, documentfile 1.0.1, JVM target 1.8); keep changes compatible instead of modernizing versions opportunistically. Material, ConstraintLayout, RecyclerView and core-ktx were removed as unused in 2026-12; do not re-add them without a real use.
