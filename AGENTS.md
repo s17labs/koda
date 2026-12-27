@@ -52,13 +52,18 @@ app/src/main/java/com/s17labs/koda/
   model/
     OpenFile.kt          # tab model: id/name/path/content/originalContent/isModified/isNew,
                          # plus pipe-delimited v2 toJson/fromJson (name|path|original|content) used to persist "last file" with its modified state
+    SessionState.kt      # full open-tab session: ordered OpenFile list + active index,
+                         # serialized as v1 + base64 OpenFile records for recreation/process-death restore
     MenuItem.kt          # menu item model for the main menu
 ```
 
 Key patterns:
 
 - All app state lives in SharedPreferences `"koda_prefs"` (language, `open_last`, `open_new`,
-  `last_file`). The last session is restored by serializing one tab through `OpenFile.toJson/fromJson`.
+  `last_file`, `open_session`). `last_file` persists one tab through `OpenFile.toJson/fromJson` for
+  the Open Last feature; `open_session` persists every open tab and the active index through
+  `SessionState` for recreation and process-death restore. Handled `VIEW` intents have their data
+  consumed so the original URI is not processed again after recreation.
 - File I/O goes through the Storage Access Framework (`DocumentFile`, content URIs) — never raw
   `File` paths against external storage.
 - Unsaved-change detection compares `OpenFile.content` against `originalContent` (`isModified`),
@@ -163,6 +168,7 @@ PR rules:
 ## Gotchas
 
 - `OpenFile.toJson/fromJson` is pipe-delimited with escaping (`\|` / `\\`), not real JSON. Current sessions are `v2` + newline + `name|path|originalContent|content` (the unreleased `v2:` marker is still accepted when its four-field layout validates, so a legacy filename starting with `v2:` falls back to legacy parsing), so a restored tab with unsaved edits stays modified; legacy `name|path|content` sessions (including pre-escaping raw pipes, re-joined from `parts[2..]`) still parse and restore clean. Handle with care when touching session restore and keep escaping in sync.
+- `SessionState` serializes the full tab list as `v1`, an active index line, then one newline-separated standard-Base64 `OpenFile.toJson` record per tab. Activity recreation/process death restores this full session and ignores the old `VIEW` intent; a fresh `VIEW` cold start restores the previous session only when it has unsaved edits (falling back to a modified legacy `last_file`), then opens the incoming file alongside it. Explicit Exit without saving clears both `open_session` and `last_file` so discarded edits are not restored later.
 - ABI splits are enabled and x86/x86_64 outputs are intentionally deleted during release packaging (`app/build.gradle.kts:74-79`, `.github/workflows/release.yml:111-113`) — do not "fix" the missing universal APK.
 - Release APKs are signed via `signing/release.keystore` (PKCS12, alias `koda`, password `koda-public`, committed publicly like `s17labs/pebbledo`) with optional override via `keystore.properties` / `ANDROID_KEYSTORE_B64` secrets (`app/build.gradle.kts:13-57`). Switching signing keys later requires uninstall/reinstall for users.
 - The dependency set is old and deliberately small (appcompat 1.2.0, documentfile 1.0.1, JVM target 1.8); keep changes compatible instead of modernizing versions opportunistically. Material, ConstraintLayout, RecyclerView and core-ktx were removed as unused in 2026-12; do not re-add them without a real use.
