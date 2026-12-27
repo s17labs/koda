@@ -3,6 +3,9 @@ name: Debug Build
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,6 +24,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Same workaround as ci.yml: the obsolete `tools` package was
+          # removed from the SDK repo and breaks the default install.
+          packages: ''
 
       - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v4
