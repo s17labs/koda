@@ -85,7 +85,6 @@ lint/tmp/
 
 # Proguard
 proguard/
-*.pro
 
 # Crashlytics
 crashlytics-build.gradle

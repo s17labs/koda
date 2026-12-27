@@ -21,6 +21,12 @@ Built for focused writing and coding sessions with multi-tab editing, smart file
 
 Dark theme designed for clarity.
 
+## Download
+
+Get the latest APK from [GitHub Releases](https://github.com/s17labs/koda/releases): `arm64-v8a` for most current devices, `armeabi-v7a` for older 32-bit devices. Requires Android 8.0 or newer.
+
+Release APKs are signed with the public key committed in this repository, so anyone can produce a build Android accepts as a Koda update. Only install Koda from this repository's releases.
+
 ## Getting Started
 
 ```bash
