@@ -1,10 +1,17 @@
 version: 2
 updates:
-  - package-ecosystem: gradle
-    directory: /
-    schedule:
-      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: quarterly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1
+    ignore:
+      # v6 switches setup-gradle's default cache to the proprietary
+      # gradle-actions-caching component; stay on v4 until we opt into basic cache.
+      - dependency-name: gradle/actions
+        update-types:
+          - "version-update:semver-major"
