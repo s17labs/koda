@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private val openFiles = mutableListOf<OpenFile>()
     private var currentFile: OpenFile? = null
     private var savedLanguage: String = ""
+    private var discardSessionOnExit = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("koda_prefs", Context.MODE_PRIVATE)
@@ -284,6 +285,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (discardSessionOnExit) {
+            prefs.edit()
+                .remove("open_session")
+                .remove("last_file")
+                .apply()
+            return
+        }
         currentFile?.let { file ->
             file.content = textEditor.text.toString()
             file.isModified = file.content != file.originalContent
@@ -1082,6 +1090,7 @@ class MainActivity : AppCompatActivity() {
                     saveFilesThenExit(openFiles.filter { it.isModified })
                 }
                 .setNegativeButton(getString(R.string.exit_without_saving)) {
+                    discardSessionOnExit = true
                     finish()
                 }
                 .show()
