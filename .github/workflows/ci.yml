@@ -42,11 +42,8 @@ jobs:
       - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+      - name: Build, test and lint
+        run: ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
