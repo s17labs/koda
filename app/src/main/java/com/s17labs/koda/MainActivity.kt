@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import com.s17labs.koda.model.KodaMenuItem
 import com.s17labs.koda.model.OpenFile
+import com.s17labs.koda.model.SessionState
 import java.io.File
 import java.io.FileWriter
 import java.io.IOException
@@ -40,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private val openFiles = mutableListOf<OpenFile>()
     private var currentFile: OpenFile? = null
     private var savedLanguage: String = ""
+    private var discardSessionOnExit = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("koda_prefs", Context.MODE_PRIVATE)
@@ -57,24 +59,30 @@ class MainActivity : AppCompatActivity() {
         setupTabs()
         setupMenu()
         
-        val openedFromIntent = intent?.data != null
-        if (openedFromIntent) {
-            intent?.data?.let { uri ->
-                DebugLog.intent("Opening file from intent", uri.toString())
-                openFileFromUri(uri)
-            } ?: run {
-                DebugLog.w("Intent received but no data (uri is null)")
-            }
-        } else if (intent?.action != null) {
+        val recreated = savedInstanceState != null
+        val restoredSession = if (recreated) restoreSession() else false
+        if (recreated) {
+            DebugLog.i("onCreate: recreated, restoredSession=$restoredSession")
+            consumeIntentData(intent)
+        }
+
+        val incomingUri = if (recreated) null else intent?.data
+        val openedFromIntent = incomingUri != null
+        if (incomingUri != null) {
+            DebugLog.intent("Opening file from intent", incomingUri.toString())
+            restorePreviousUnsavedSession()
+            openFileFromUri(incomingUri)
+            consumeIntentData(intent)
+        } else if (!recreated && intent?.action != null) {
             DebugLog.w("Intent received but no data: action=${intent?.action}")
             updateTabBarVisibility()
         }
         
         val openLastEnabled = prefs.getBoolean("open_last", false)
         val openNewEnabled = prefs.getBoolean("open_new", true)
-        DebugLog.i("onCreate: openLastEnabled=$openLastEnabled, openNewEnabled=$openNewEnabled, openedFromIntent=$openedFromIntent")
+        DebugLog.i("onCreate: openLastEnabled=$openLastEnabled, openNewEnabled=$openNewEnabled, openedFromIntent=$openedFromIntent, restoredSession=$restoredSession")
 
-        if (!openedFromIntent) {
+        if (!restoredSession && !openedFromIntent) {
             var newFile: OpenFile? = null
 
             if (openNewEnabled) {
@@ -139,12 +147,23 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.data?.let { uri ->
+        val uri = intent.data
+        if (uri != null) {
             DebugLog.intent("Opening file from new intent (app running)", uri.toString())
             openFileFromUri(uri)
-        } ?: run {
+            consumeIntentData(intent)
+        } else {
             DebugLog.w("New intent received but no data: action=${intent.action}")
         }
+    }
+
+    private fun consumeIntentData(source: Intent?) {
+        if (source == null) return
+        val consumed = Intent(source).apply {
+            data = null
+            clipData = null
+        }
+        setIntent(consumed)
     }
 
     private fun applySettings() {
@@ -266,7 +285,69 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (discardSessionOnExit) {
+            prefs.edit()
+                .remove("open_session")
+                .remove("last_file")
+                .apply()
+            return
+        }
+        currentFile?.let { file ->
+            file.content = textEditor.text.toString()
+            file.isModified = file.content != file.originalContent
+        }
         saveLastFile()
+        saveSession()
+    }
+
+    private fun restoreSession(): Boolean {
+        val data = prefs.getString("open_session", null) ?: return false
+        val session = SessionState.parse(data) ?: return false
+        restoreSessionFiles(session)
+        return true
+    }
+
+    private fun restorePreviousUnsavedSession() {
+        val sessionData = prefs.getString("open_session", null)
+        val savedSession = sessionData?.let { SessionState.parse(it) }
+        if (savedSession != null && savedSession.hasUnsavedChanges) {
+            restoreSessionFiles(savedSession)
+            saveSession()
+            DebugLog.i("Restored previous unsaved session: tabs=${savedSession.files.size}, active=${savedSession.activeIndex}")
+            return
+        }
+
+        val lastFileData = prefs.getString("last_file", null) ?: return
+        val lastFile = OpenFile.fromJson(lastFileData) ?: return
+        if (!lastFile.isModified) return
+
+        openFiles.add(lastFile)
+        addTab(lastFile)
+        saveSession()
+        DebugLog.i("Restored previous unsaved last file: name=${lastFile.name}")
+    }
+
+    private fun restoreSessionFiles(session: SessionState) {
+        openFiles.clear()
+        for (file in session.files) {
+            openFiles.add(file)
+            addTab(file)
+        }
+        val active = openFiles.getOrNull(session.activeIndex) ?: openFiles.firstOrNull()
+        if (active != null) {
+            switchToFile(active)
+        } else {
+            currentFile = null
+            textEditor.setText("")
+        }
+    }
+
+    private fun saveSession() {
+        val session = SessionState(
+            files = openFiles.toList(),
+            activeIndex = currentFile?.let { openFiles.indexOf(it) } ?: -1
+        )
+        prefs.edit().putString("open_session", session.serialize()).apply()
     }
 
     private fun saveLastFile() {
@@ -1009,6 +1090,7 @@ class MainActivity : AppCompatActivity() {
                     saveFilesThenExit(openFiles.filter { it.isModified })
                 }
                 .setNegativeButton(getString(R.string.exit_without_saving)) {
+                    discardSessionOnExit = true
                     finish()
                 }
                 .show()
