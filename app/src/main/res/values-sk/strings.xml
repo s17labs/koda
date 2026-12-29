@@ -111,4 +111,13 @@
     <string name="font_size_extra_large">Veľmi veľké</string>
     <string name="selection_start">Začiatok výberu</string>
     <string name="selection_end">Koniec výberu</string>
+    <string name="menu_find_replace">Nájsť a nahradiť</string>
+    <string name="find_hint">Nájsť</string>
+    <string name="replace_hint">Nahradiť čím</string>
+    <string name="find_next">Nájsť</string>
+    <string name="replace_one">Nahradiť</string>
+    <string name="replace_all">Všetky</string>
+    <string name="find_close">Zavrieť panel hľadania</string>
+    <string name="find_no_matches">Žiadne zhody</string>
+    <string name="find_replaced">Nahradených: %1$d</string>
 </resources>

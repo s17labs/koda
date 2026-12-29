@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         setupEditor()
         setupTabs()
         setupMenu()
+        setupFindReplace()
         
         val recreated = savedInstanceState != null
         val restoredSession = if (recreated) restoreSession() else false
@@ -508,6 +509,7 @@ class MainActivity : AppCompatActivity() {
             },
             KodaMenuItem(3, getString(R.string.menu_save), R.drawable.ic_menu_save) { saveCurrentFile() },
             KodaMenuItem(4, getString(R.string.menu_save_as), R.drawable.ic_menu_save_as) { saveFileAs() },
+            KodaMenuItem(8, getString(R.string.menu_find_replace), R.drawable.ic_menu_search) { toggleFindReplace() },
             KodaMenuItem(5, getString(R.string.menu_settings), R.drawable.ic_menu_settings) { startActivity(Intent(this, SettingsActivity::class.java)) },
             KodaMenuItem(6, getString(R.string.menu_exit), R.drawable.ic_menu_exit) { handleExit() }
         )
@@ -535,6 +537,70 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var customMenuPopupWindow: PopupWindow? = null
+
+
+    private fun toggleFindReplace() {
+        val bar = findViewById<View>(R.id.findReplaceBar)
+        if (bar.visibility == View.VISIBLE) {
+            bar.visibility = View.GONE
+        } else {
+            bar.visibility = View.VISIBLE
+            val sel = textEditor.text.substring(textEditor.selectionStart.coerceAtLeast(0), textEditor.selectionEnd.coerceAtLeast(0))
+            val input = findViewById<EditText>(R.id.findInput)
+            if (sel.isNotEmpty() && !sel.contains("\n")) input.setText(sel)
+            input.requestFocus(); input.selectAll()
+            updateFindCount()
+        }
+    }
+
+    private fun updateFindCount() {
+        val q = findViewById<EditText>(R.id.findInput).text.toString()
+        val n = FindReplace.count(textEditor.text.toString(), q)
+        findViewById<TextView>(R.id.findCount).text = if (q.isEmpty()) "" else n.toString()
+    }
+
+    private fun findNextMatch() {
+        val q = findViewById<EditText>(R.id.findInput).text.toString()
+        val text = textEditor.text.toString()
+        val from = textEditor.selectionEnd.coerceAtLeast(0)
+        val i = FindReplace.findNext(text, q, from)
+        if (i < 0) { Toast.makeText(this, R.string.find_no_matches, Toast.LENGTH_SHORT).show(); return }
+        textEditor.requestFocus()
+        textEditor.setSelection(i, i + q.length)
+        updateFindCount()
+    }
+
+    private fun setupFindReplace() {
+        findViewById<ImageButton>(R.id.findClose).setOnClickListener { toggleFindReplace() }
+        findViewById<Button>(R.id.btnFindNext).setOnClickListener { findNextMatch() }
+        findViewById<EditText>(R.id.findInput).addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { updateFindCount() }
+        })
+        findViewById<Button>(R.id.btnReplace).setOnClickListener {
+            val q = findViewById<EditText>(R.id.findInput).text.toString()
+            val r = findViewById<EditText>(R.id.replaceInput).text.toString()
+            val start = textEditor.selectionStart; val end = textEditor.selectionEnd
+            val sel = if (start >= 0 && end > start) textEditor.text.substring(start, end) else ""
+            if (q.isNotEmpty() && sel.equals(q, ignoreCase = true)) {
+                textEditor.text.replace(start, end, r)
+                textEditor.setSelection(start + r.length)
+            }
+            findNextMatch()
+        }
+        findViewById<Button>(R.id.btnReplaceAll).setOnClickListener {
+            val q = findViewById<EditText>(R.id.findInput).text.toString()
+            val r = findViewById<EditText>(R.id.replaceInput).text.toString()
+            val (newText, n) = FindReplace.replaceAll(textEditor.text.toString(), q, r)
+            if (n == 0) { Toast.makeText(this, R.string.find_no_matches, Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            val cursor = textEditor.selectionStart.coerceIn(0, newText.length)
+            textEditor.setText(newText)
+            textEditor.setSelection(cursor)
+            updateFindCount()
+            Toast.makeText(this, getString(R.string.find_replaced, n), Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun setupMenu() {
         findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { view ->

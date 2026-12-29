@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Find & Replace bar (menu): case-insensitive find next with wrap-around and match count, replace current match, replace all with count toast. Selected text prefills the find field.
+
 - Restore unsaved tabs on a plain cold start after process death or force-stop, not only on activity recreation or when opening a file from another app. The session is now also persisted when the app pauses, so backgrounding then being killed no longer loses unsaved text.
 
 - Preserve the full open-tab session across activity recreation and process death, consume handled `VIEW` intents so the original file is not reopened, and restore any previously unsaved session alongside a file opened from a fresh `VIEW` cold start instead of overwriting it. Exit without saving clears the persisted session so discarded edits are not restored later.
