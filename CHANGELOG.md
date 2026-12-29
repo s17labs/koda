@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Restore unsaved tabs on a plain cold start after process death or force-stop, not only on activity recreation or when opening a file from another app. The session is now also persisted when the app pauses, so backgrounding then being killed no longer loses unsaved text.
+
 - Preserve the full open-tab session across activity recreation and process death, consume handled `VIEW` intents so the original file is not reopened, and restore any previously unsaved session alongside a file opened from a fresh `VIEW` cold start instead of overwriting it. Exit without saving clears the persisted session so discarded edits are not restored later.
 - Fix several ways unsaved text could be lost: opening a file no longer overwrites an unsaved untitled tab, closing a tab or exiting only proceeds after every save actually succeeds (cancelling a save keeps the tab and the app open), the back button asks before discarding unsaved changes, a restored last file keeps its modified state, an emptied file can be saved, and replacing a file writes in place instead of deleting the original first. Failed writes no longer report "File saved".
 - Build and dependency cleanup: removed unused Material, ConstraintLayout, RecyclerView and core-ktx dependencies, enabled release minification and resource shrinking for a smaller APK, CI now also runs lint on pull requests and a release build on main, the manual debug workflow works again, placeholder tests are gone, and app data (including the last opened file) is no longer included in Android backups.
