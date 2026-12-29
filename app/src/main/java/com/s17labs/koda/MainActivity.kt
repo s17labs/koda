@@ -491,11 +491,11 @@ class MainActivity : AppCompatActivity() {
                     file.isModified = newContent != file.originalContent
                     updateTabTitle(file)
                     if (!applyingHistory && newContent != lastKnownText) {
+                        redoStack.clear()
                         val now = System.currentTimeMillis()
                         if (now - lastHistoryPush > 600) {
                             undoStack.addLast(lastKnownText to textEditor.selectionStart.coerceAtLeast(0))
                             if (undoStack.size > 100) undoStack.removeFirst()
-                            redoStack.clear()
                             lastHistoryPush = now
                         }
                     }
@@ -651,6 +651,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun setupEditorExtras() {
         textEditor.setOnClickListener { updateStatusBar() }
+        (textEditor as? SelectionEditText)?.onCaretMoved = { updateStatusBar() }
         editorScrollView.viewTreeObserver.addOnScrollChangedListener {
             findViewById<TextView>(R.id.lineNumbers).scrollY = editorScrollView.scrollY
         }
@@ -763,6 +764,7 @@ class MainActivity : AppCompatActivity() {
                             untitledFile.isNew = false
                             untitledFile.isModified = false
                             switchToFile(untitledFile)
+                            recordRecent(name, uri.toString())
                             updateTabTitle(untitledFile)
                             prefs.edit().putString("last_file", untitledFile.toJson()).apply()
                             if (prefs.getBoolean("open_last", false)) {
@@ -798,6 +800,7 @@ class MainActivity : AppCompatActivity() {
                             isModified = false
                         )
                         openFiles.add(openFile)
+                        recordRecent(name, uri.toString())
                         switchToFile(openFile)
                         addTab(openFile)
                         prefs.edit().putString("last_file", openFile.toJson()).apply()
