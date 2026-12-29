@@ -113,4 +113,25 @@
     <string name="font_size_extra_large">Extra large</string>
     <string name="selection_start">Selection start</string>
     <string name="selection_end">Selection end</string>
+    <string name="menu_find_replace">Find &amp; Replace</string>
+    <string name="find_hint">Find</string>
+    <string name="replace_hint">Replace with</string>
+    <string name="find_next">Find</string>
+    <string name="replace_one">Replace</string>
+    <string name="replace_all">All</string>
+    <string name="find_close">Close find bar</string>
+    <string name="find_no_matches">No matches</string>
+    <string name="find_replaced">Replaced %1$d</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="menu_recent">Recent Files</string>
+    <string name="recent_empty">No recent files yet</string>
+    <string name="setting_line_numbers">Line Numbers &amp; Status Bar</string>
+    <string name="setting_line_numbers_desc">Show line numbers and the bottom status bar</string>
+    <string name="status_format">Ln %1$d, Col %2$d   %3$d words   %4$d chars</string>
+    <string name="status_line">Line %1$d</string>
+    <string name="status_counts">%1$d words · %2$d characters</string>
+    <string name="find_matches">%1$d matches</string>
+    <string name="find_next_label">Find next</string>
+    <string name="replace_all_label">Replace all</string>
 </resources>

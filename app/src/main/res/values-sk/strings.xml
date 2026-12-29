@@ -111,4 +111,25 @@
     <string name="font_size_extra_large">Veľmi veľké</string>
     <string name="selection_start">Začiatok výberu</string>
     <string name="selection_end">Koniec výberu</string>
+    <string name="menu_find_replace">Nájsť a nahradiť</string>
+    <string name="find_hint">Nájsť</string>
+    <string name="replace_hint">Nahradiť čím</string>
+    <string name="find_next">Nájsť</string>
+    <string name="replace_one">Nahradiť</string>
+    <string name="replace_all">Všetky</string>
+    <string name="find_close">Zavrieť panel hľadania</string>
+    <string name="find_no_matches">Žiadne zhody</string>
+    <string name="find_replaced">Nahradených: %1$d</string>
+    <string name="undo">Späť</string>
+    <string name="redo">Znovu</string>
+    <string name="menu_recent">Nedávne súbory</string>
+    <string name="recent_empty">Zatiaľ žiadne nedávne súbory</string>
+    <string name="setting_line_numbers">Čísla riadkov a stavový riadok</string>
+    <string name="setting_line_numbers_desc">Zobraziť čísla riadkov a spodný stavový riadok</string>
+    <string name="status_format">Riadok %1$d, Stĺpec %2$d   %3$d slov   %4$d znakov</string>
+    <string name="status_line">Riadok %1$d</string>
+    <string name="status_counts">%1$d slov · %2$d znakov</string>
+    <string name="find_matches">%1$d zhôd</string>
+    <string name="find_next_label">Nájsť ďalší</string>
+    <string name="replace_all_label">Nahradiť všetky</string>
 </resources>

@@ -46,6 +46,9 @@
             android:layout_centerVertical="true"
             android:orientation="horizontal">
 
+            <ImageButton android:id="@+id/btnEditMenu" android:layout_width="40dp" android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Edit"
+                android:scaleType="centerInside" android:padding="8dp" android:src="@drawable/ic_edit" app:tint="@color/kodaText" />
             <ImageButton
                 android:id="@+id/btnMenu"
                 android:layout_width="40dp"
@@ -91,9 +94,14 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
+            <TextView android:id="@+id/lineNumbers" android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:background="@color/kodaEditorBg" android:textColor="@color/kodaTextSecondary"
+                android:typeface="monospace" android:textSize="14sp" android:gravity="top|end"
+                android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingTop="16dp" android:visibility="gone" />
             <com.s17labs.koda.EditorScrollView
                 android:id="@+id/editorScrollView"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="match_parent"
                 android:scrollbars="vertical|horizontal"
                 android:scrollbarStyle="insideOverlay">
@@ -133,5 +141,46 @@
 			android:typeface="monospace" />
 
     </FrameLayout>
+
+
+    <LinearLayout android:id="@+id/statusBar" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:background="@color/kodaTabInactive"
+        android:paddingHorizontal="12dp" android:paddingVertical="5dp">
+        <TextView android:id="@+id/statusLine" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#9DB8DD" android:textSize="12sp" />
+        <TextView android:id="@+id/statusCounts" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#9DB8DD" android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/findReplaceBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#001A45"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <EditText android:id="@+id/findInput" android:gravity="center_vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"
+                android:hint="@string/find_hint" android:singleLine="true" android:textColor="@color/kodaText" android:textSize="15sp"
+                android:textColorHint="@color/kodaTextSecondary" android:background="@drawable/edit_text_background" android:paddingHorizontal="12dp" />
+            <TextView android:id="@+id/findCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/kodaTextSecondary" android:textSize="13sp" android:layout_marginStart="10dp" />
+            <ImageButton android:id="@+id/findClose" android:layout_width="40dp" android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_close"
+                android:contentDescription="@string/find_close" />
+        </LinearLayout>
+
+        <EditText android:id="@+id/replaceInput" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="8dp"
+            android:hint="@string/replace_hint" android:singleLine="true" android:textColor="@color/kodaText" android:textSize="15sp"
+            android:textColorHint="@color/kodaTextSecondary" android:background="@drawable/edit_text_background" android:paddingHorizontal="12dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+            <Button android:id="@+id/btnFindNext" android:gravity="center" android:padding="0dp" android:stateListAnimator="@null" android:minHeight="0dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp" android:text="@string/find_next_label" android:background="@drawable/btn_primary" android:textColor="@color/kodaText" android:textAllCaps="false" android:textStyle="bold" />
+            <Button android:id="@+id/btnReplace" android:gravity="center" android:padding="0dp" android:stateListAnimator="@null" android:minHeight="0dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp" android:text="@string/replace_one" android:background="@drawable/btn_outline" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:layout_marginStart="8dp" />
+            <Button android:id="@+id/btnReplaceAll" android:gravity="center" android:padding="0dp" android:stateListAnimator="@null" android:minHeight="0dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp" android:text="@string/replace_all_label" android:background="@drawable/btn_outline" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:layout_marginStart="8dp" />
+        </LinearLayout>
+    </LinearLayout>
 
 </LinearLayout>

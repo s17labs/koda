@@ -29,6 +29,12 @@ class SelectionEditText @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     defStyleAttr: Int = androidx.appcompat.R.attr.editTextStyle
 ) : AppCompatEditText(context, attrs, defStyleAttr) {
+    var onCaretMoved: (() -> Unit)? = null
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        onCaretMoved?.invoke()
+    }
+
     private companion object {
         // Application above-sub-panel layer, also used by the platform floating toolbar.
         // Keep our touch targets above the transparent native selection-handle windows.
