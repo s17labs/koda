@@ -7,7 +7,7 @@ class FindReplaceTest {
     @Test fun countCaseInsensitive() { assertEquals(3, FindReplace.count("Koda koda KODA", "koda")) }
     @Test fun countEmptyQuery() { assertEquals(0, FindReplace.count("abc", "")) }
     @Test fun findNextWraps() {
-        assertEquals(5, FindReplace.findNext("a koda b koda", "koda", 3))
+        assertEquals(9, FindReplace.findNext("a koda b koda", "koda", 3))
         assertEquals(2, FindReplace.findNext("a koda b koda", "koda", 10))
         assertEquals(-1, FindReplace.findNext("abc", "x", 0))
     }
