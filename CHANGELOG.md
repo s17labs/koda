@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Remake the website in `website/` with the app design system, real screenshots and English/Slovak toggle, deployed to GitHub Pages from that folder.
+
 - Undo/redo toolbar buttons with grouped history, status bar with line/column/word/character counts, optional line numbers (Settings), and a Recent Files menu (last 10 opened/saved).
 - Find & Replace bar (menu): case-insensitive find next with wrap-around and match count, replace current match, replace all with count toast. Selected text prefills the find field.
 

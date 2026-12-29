@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Koda · Android Text Editor</title>
+<meta name="description" content="Koda is a clean, lightweight text editor for Android. Multi-tab editing, find and replace, undo/redo, line numbers and session restore.">
+<meta property="og:title" content="Koda · Android Text Editor">
+<meta property="og:description" content="Editing made easy.">
+<meta property="og:image" content="assets/editor.png">
+<meta name="theme-color" content="#003eb7">
+<link rel="icon" href="assets/logo.svg">
+<style>
+*{box-sizing:border-box;margin:0}
+:root{
+--bg:#000014;--dialog:#001233;--panel:#0a2a5e;--toolbar:#003eb7;--tab:#002060;
+--border:#1e4a8a;--border2:#2e63b8;--bright:#68aeff;--text:#fff;--muted:#c7d6ee;--dim:#9db8dd;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font:16px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--bright)}
+.wrap{max-width:1080px;margin:auto;padding:0 24px}
+header{background:var(--toolbar)}
+.bar{display:flex;align-items:center;height:64px;gap:28px}
+.logo{color:#fff;text-decoration:none;font-size:26px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}.logo img{width:32px;height:30px;display:block}
+nav{margin-left:auto;display:flex;align-items:center;gap:26px}
+nav a{color:#fff;text-decoration:none;font-weight:500;font-size:16px;letter-spacing:.01em}
+nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.lang{background:var(--dialog);color:#fff;border:1px solid var(--border);padding:6px 8px;font:inherit;font-size:14px}
+.hero{padding:88px 0 0;display:grid;min-width:0;grid-template-columns:1fr 380px;gap:72px;align-items:center}
+.hero>*{min-width:0}.eyebrow{color:var(--bright);font-family:ui-monospace,monospace;font-weight:700;font-size:15px}
+h1{font-size:clamp(38px,7vw,80px);overflow-wrap:break-word;line-height:1.02;letter-spacing:-.035em;font-weight:800;margin:16px 0 20px;max-width:12em}
+.lead{min-width:0;color:var(--muted);font-size:clamp(17px,2.3vw,20px);max-width:37em}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
+.btn{background:var(--toolbar);color:#fff;text-decoration:none;font-weight:700;padding:14px 26px}
+.btn:hover{background:#0050d8}
+.btn.alt{background:var(--panel);border:1px solid var(--border2);color:#e8f1ff}
+.btn.alt:hover{background:#123a7a}
+/* editor window, built from the app UI */
+.editor{aspect-ratio:9/18;object-fit:cover;object-position:top;display:block;width:100%;border:1px solid var(--border);background:var(--bg);box-shadow:0 40px 100px rgba(0,0,0,.65)}
+.ed-bar{background:var(--toolbar);display:flex;align-items:center;gap:12px;padding:0 8px 0 16px;height:56px;font-size:20px;font-weight:600}
+.ed-bar img{width:28px;height:26px;display:block}.ed-bar svg{width:22px;height:22px;fill:#fff;display:block}
+.ed-bar .icons{margin-left:auto;display:flex;gap:26px;font-size:19px;font-weight:400}
+.ed-tabs{background:var(--tab);display:flex;font-size:14px;height:44px;align-items:stretch;overflow:hidden}
+.ed-tab{background:none;border:0;font:inherit;cursor:pointer;padding:0 14px;color:var(--dim);white-space:nowrap;display:flex;align-items:center;gap:8px}
+.ed-tab.on{background:var(--bg);color:#fff}
+.ed-tab .x{display:none;color:var(--dim);font-size:15px;line-height:1}.ed-tab.on .x{display:inline}
+.ed-body{flex:1;min-height:0;display:grid;grid-template-columns:44px 1fr;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;line-height:1.6;padding:14px 0}
+.ed-gutter{color:#7787a6;text-align:right;padding-right:16px;user-select:none}.ed-gutter span{display:block}
+.ed-text{padding-right:24px;white-space:pre-wrap;overflow-wrap:anywhere}textarea.ed-text{background:none;border:0;color:#fff;font:inherit;resize:none;outline:none;width:100%;height:100%;overflow:auto}.ed-tab{cursor:pointer}
+.caret{display:inline-block;width:2px;height:1.05em;background:var(--bright);vertical-align:-.18em;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.ed-status{background:var(--tab);color:var(--dim);display:flex;justify-content:space-between;align-items:center;padding:0 12px;height:32px;font-size:12px}
+section{padding:104px 0 0}
+h2{font-size:clamp(32px,4.6vw,46px);letter-spacing:-.03em;line-height:1.12;max-width:16em}
+.sub{color:var(--muted);font-size:18px;margin-top:14px;max-width:38em}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:44px 64px;margin-top:56px}.feat h3{font-size:21px;margin-bottom:8px}.feat p{color:var(--muted)}@media(max-width:860px){.fgrid{grid-template-columns:1fr;gap:32px}}.screens{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:48px auto 0;max-width:760px}.screens figure{margin:0;min-width:0}.screens img{width:100%;height:auto;display:block;border:1px solid var(--border)}.screens figcaption{color:var(--muted);margin-top:12px;text-align:center;font-size:15px}
+.final{margin:120px 0;background:var(--dialog);border:1px solid var(--border);padding:64px 32px;text-align:center}
+.final h2{margin:auto}
+.final p{color:var(--muted);margin:16px auto 30px;max-width:34em}
+.final code{font-family:ui-monospace,monospace;color:var(--bright);font-size:14px;overflow-wrap:anywhere}
+footer{border-top:1px solid var(--border);padding:30px 0 42px;color:var(--dim);display:flex;gap:24px;flex-wrap:wrap;font-size:15px}
+footer span{margin-right:auto}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--text)}
+a:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--bright);outline-offset:3px}textarea:focus{outline:none}.skip{position:absolute;left:-9999px}.skip:focus{left:16px;top:16px;background:var(--toolbar);color:#fff;padding:10px 16px;z-index:9}
+@media(max-width:860px){
+nav a{display:none}
+.hero{padding-top:56px;grid-template-columns:1fr;gap:48px}.editor{max-width:min(360px,100%);margin:0 auto}
+.screens{grid-template-columns:1fr}.screens figure{max-width:340px;margin:0 auto;width:100%}
+section{padding-top:76px}
+.ed-body{flex:1;min-height:0;font-size:13.5px;grid-template-columns:40px 1fr}
+.ed-tab{padding:10px 12px}
+.final{padding:44px 20px;margin:84px 0}footer.wrap{flex-direction:column;gap:14px;padding-bottom:72px}.cta{flex-wrap:nowrap}.cta .btn{flex:1;text-align:center;padding:14px 10px}footer span{margin:0}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#features">Skip to content</a>
+<header><div class="wrap bar">
+<a class="logo" href="#"><img src="assets/logo.svg" alt=""> Koda</a>
+<nav>
+<a href="#features" data-en="Features" data-sk="Funkcie">Features</a>
+<a href="#screens" data-en="Screens" data-sk="Obrazovky">Screens</a>
+<a href="https://github.com/s17labs/koda">GitHub</a>
+<select class="lang" id="lang" aria-label="Language"><option value="en">EN</option><option value="sk">SK</option></select>
+</nav></div></header>
+
+<main class="wrap">
+<div class="hero">
+<div>
+<p class="eyebrow" data-en="Editing made easy" data-sk="Úprava bez námahy">Editing made easy</p>
+<h1 data-en="A text editor that stays out of your way." data-sk="Textový editor, ktorý ti nezavadzia.">A text editor that stays out of your way.</h1>
+<p class="lead" data-en="Koda is a clean, lightweight editor for Android. Open a file, write, save. Tabs, find and replace, undo, line numbers. Nothing else competing for your attention." data-sk="Koda je čistý a ľahký editor pre Android. Otvor súbor, píš, ulož. Karty, hľadanie a nahrádzanie, vrátenie zmien, čísla riadkov. Nič ďalšie, čo by ti bralo pozornosť.">Koda is a clean, lightweight editor for Android. Open a file, write, save. Tabs, find and replace, undo, line numbers. Nothing else competing for your attention.</p>
+<div class="cta">
+<a class="btn" href="https://github.com/s17labs/koda/releases/latest" data-en="Download for Android" data-sk="Stiahnuť pre Android">Download for Android</a>
+<a class="btn alt" href="https://github.com/s17labs/koda" data-en="View on GitHub" data-sk="Pozrieť na GitHube">View on GitHub</a>
+</div>
+</div>
+<img class="editor" src="assets/editor.png" alt="Koda editor with example text, line numbers and status bar">
+</div>
+
+<section id="features">
+<h2 data-en="Everything an editor needs. Nothing it doesn't." data-sk="Všetko, čo editor potrebuje. Nič navyše.">Everything an editor needs. Nothing it doesn't.</h2>
+<div class="fgrid">
+<div class="feat"><h3 data-en="Tabs that remember" data-sk="Karty, ktoré si pamätajú">Tabs that remember</h3><p data-en="Several files open at once. Unsaved tabs, text and cursor are restored after a relaunch." data-sk="Niekoľko otvorených súborov naraz. Neuložené karty, text aj kurzor sa obnovia po opätovnom spustení.">Several files open at once. Unsaved tabs, text and cursor are restored after a relaunch.</p></div>
+<div class="feat"><h3 data-en="Find & replace" data-sk="Hľadať a nahradiť">Find & replace</h3><p data-en="Live match count, find next, replace one or all, without leaving the page." data-sk="Živý počet zhôd, ďalšia zhoda, nahradiť jednu alebo všetky, bez opustenia stránky.">Live match count, find next, replace one or all, without leaving the page.</p></div>
+<div class="feat"><h3 data-en="Undo & redo" data-sk="Vrátiť a zopakovať">Undo & redo</h3><p data-en="Grouped history, so a burst of typing undoes in one step, not twenty." data-sk="Zoskupená história, takže písanie sa vráti v jednom kroku, nie v dvadsiatich.">Grouped history, so a burst of typing undoes in one step, not twenty.</p></div>
+<div class="feat"><h3 data-en="Line numbers & status" data-sk="Čísla riadkov a stav">Line numbers & status</h3><p data-en="A pinned gutter that never scrolls away, plus line, word and character counts." data-sk="Pevný stĺpec, ktorý nikdy neodíde, a počet riadkov, slov a znakov.">A pinned gutter that never scrolls away, plus line, word and character counts.</p></div>
+<div class="feat"><h3 data-en="Plain files, your phone" data-sk="Obyčajné súbory, tvoj telefón">Plain files, your phone</h3><p data-en="No account, no cloud, no database. Create, open, save and save-as where you choose, with recent files one tap away." data-sk="Bez účtu, bez cloudu, bez databázy. Vytváraj, otváraj a ukladaj tam, kde si vyberieš, s nedávnymi súbormi jedno ťuknutie ďaleko.">No account, no cloud, no database. Create, open, save and save-as where you choose, with recent files one tap away.</p></div>
+<div class="feat"><h3 data-en="Set it once" data-sk="Nastav raz">Set it once</h3><p data-en="Font, size, line wrap, auto-save, save folder and WakeLock. English and Slovak, dark throughout." data-sk="Písmo, veľkosť, zalamovanie, automatické ukladanie, priečinok a WakeLock. Slovenčina a angličtina, tmavá všade.">Font, size, line wrap, auto-save, save folder and WakeLock. English and Slovak, dark throughout.</p></div>
+</div>
+</section>
+
+<section id="screens">
+<h2 data-en="See it in your hand." data-sk="Pozri si ju v ruke.">See it in your hand.</h2>
+<p class="sub" data-en="Real screens from the current build. No mockups, no renders." data-sk="Skutočné obrazovky z aktuálnej verzie. Žiadne makety, žiadne rendery.">Real screens from the current build. No mockups, no renders.</p>
+<div class="screens">
+<figure><img src="assets/start.png" alt="Koda start screen" loading="lazy"><figcaption data-en="Start" data-sk="Štart">Start</figcaption></figure>
+<figure><img src="assets/settings.png" alt="Koda settings" loading="lazy"><figcaption data-en="Settings" data-sk="Nastavenia">Settings</figcaption></figure>
+</div>
+</section>
+
+<div class="final">
+<h2 data-en="Editing made easy." data-sk="Úprava bez námahy.">Editing made easy.</h2>
+<p data-en="Free, open source, and ready when you are. Grab the latest release, or build it yourself from source." data-sk="Zadarmo, open source a pripravená, keď budeš ty. Stiahni si najnovšiu verziu alebo si ju zostav zo zdrojového kódu.">Free, open source, and ready when you are. Grab the latest release, or build it yourself from source.</p>
+<a class="btn" href="https://github.com/s17labs/koda/releases/latest" data-en="Download Koda" data-sk="Stiahnuť Kodu">Download Koda</a>
+<p style="margin:26px auto 0;text-align:center"><code>git clone https://github.com/s17labs/koda.git</code></p>
+</div>
+</main>
+
+<footer class="wrap">
+<span>© <span id="year"></span> Koda · s17 Labs · MIT</span>
+<a href="https://s17labs.github.io">s17 Labs</a>
+<a href="https://github.com/s17labs/koda">GitHub</a>
+<a href="https://x.com/s17hq">X @s17HQ</a>
+</footer>
+<script>
+const lang=document.getElementById('lang');
+function setLang(l){document.documentElement.lang=l;document.querySelectorAll('[data-en]').forEach(e=>e.textContent=e.dataset[l]);try{localStorage.kodaLang=l}catch(_){}}
+lang.value=(function(){try{return localStorage.kodaLang}catch(_){}})()||'en';setLang(lang.value);
+lang.onchange=()=>setLang(lang.value);
+document.getElementById('year').textContent=new Date().getFullYear();
+</script>
+</body>
+</html>
