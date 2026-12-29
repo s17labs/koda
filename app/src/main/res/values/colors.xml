@@ -14,7 +14,7 @@
     <color name="kodaTabActive">#000014</color>
     <color name="kodaTabInactive">#002060</color>
     <color name="kodaDivider">#004488</color>
-    <color name="kodaDialogBg">@color/kodaEditorBg</color>
-    <color name="kodaDialogBorder">#293D60</color>
+    <color name="kodaDialogBg">#001233</color>
+    <color name="kodaDialogBorder">#1E4A8A</color>
     
 </resources>

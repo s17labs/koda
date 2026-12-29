@@ -4,9 +4,9 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center_horizontal"
-    android:paddingHorizontal="16dp"
+    android:paddingHorizontal="20dp"
     android:paddingTop="28dp"
-    android:paddingBottom="12dp"
+    android:paddingBottom="16dp"
     android:background="@drawable/dialog_background"
     android:elevation="12dp">
 
@@ -30,7 +30,7 @@
         android:id="@+id/textVersion"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textColor="#6680AA"
+        android:textColor="#9DB8DD"
         android:textSize="14sp"
         android:layout_marginTop="6dp" />
 
@@ -38,7 +38,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/app_slogan"
-        android:textColor="#8099BB"
+        android:textColor="#B9CCE8"
         android:textSize="15sp"
         android:layout_marginTop="16dp" />
 
@@ -47,7 +47,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/about_content"
-        android:textColor="#99AACC"
+        android:textColor="#C7D6EE"
         android:textSize="14sp"
         android:gravity="center"
         android:lineSpacingExtra="4dp"

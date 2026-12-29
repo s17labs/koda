@@ -15,9 +15,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="16dp"
-            android:paddingBottom="12dp">
+            android:paddingHorizontal="20dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="16dp">
 
             <TextView
                 android:id="@+id/dialogTitle"
@@ -37,7 +37,7 @@
                 android:layout_marginBottom="12dp" />
 
             <Button
-                style="@style/KodaDialogButton"
+                style="@style/KodaDialogButton.Secondary"
                 android:id="@+id/btnCancel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
