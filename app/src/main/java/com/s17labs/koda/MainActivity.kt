@@ -304,8 +304,9 @@ class MainActivity : AppCompatActivity() {
             file.content = textEditor.text.toString()
             file.isModified = file.content != file.originalContent
         }
+        // Session already persisted in onPause, which always runs before
+        // onStop; writing it again here would double the commit cost.
         saveLastFile()
-        saveSession()
     }
 
     private fun restoreSession(): Boolean {
