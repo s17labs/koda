@@ -122,4 +122,11 @@
     <string name="find_close">Close find bar</string>
     <string name="find_no_matches">No matches</string>
     <string name="find_replaced">Replaced %1$d</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="menu_recent">Recent Files</string>
+    <string name="recent_empty">No recent files yet</string>
+    <string name="setting_line_numbers">Line Numbers</string>
+    <string name="setting_line_numbers_desc">Show line numbers in the editor</string>
+    <string name="status_format">Ln %1$d, Col %2$d   %3$d words   %4$d chars</string>
 </resources>

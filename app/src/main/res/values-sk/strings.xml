@@ -120,4 +120,11 @@
     <string name="find_close">Zavrieť panel hľadania</string>
     <string name="find_no_matches">Žiadne zhody</string>
     <string name="find_replaced">Nahradených: %1$d</string>
+    <string name="undo">Späť</string>
+    <string name="redo">Znovu</string>
+    <string name="menu_recent">Nedávne súbory</string>
+    <string name="recent_empty">Zatiaľ žiadne nedávne súbory</string>
+    <string name="setting_line_numbers">Čísla riadkov</string>
+    <string name="setting_line_numbers_desc">Zobraziť čísla riadkov v editore</string>
+    <string name="status_format">Riadok %1$d, Stĺpec %2$d   %3$d slov   %4$d znakov</string>
 </resources>

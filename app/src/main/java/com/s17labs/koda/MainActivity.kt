@@ -42,6 +42,11 @@ class MainActivity : AppCompatActivity() {
     private var currentFile: OpenFile? = null
     private var savedLanguage: String = ""
     private var discardSessionOnExit = false
+    private val undoStack = ArrayDeque<Pair<String, Int>>()
+    private val redoStack = ArrayDeque<Pair<String, Int>>()
+    private var applyingHistory = false
+    private var lastHistoryPush = 0L
+    private var lastKnownText = "" 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("koda_prefs", Context.MODE_PRIVATE)
@@ -59,6 +64,7 @@ class MainActivity : AppCompatActivity() {
         setupTabs()
         setupMenu()
         setupFindReplace()
+        setupUndoRedo()
         
         val recreated = savedInstanceState != null
         val restoredSession = if (recreated) restoreSession() else false
@@ -260,6 +266,7 @@ class MainActivity : AppCompatActivity() {
         
         val wrapLines = prefs.getBoolean("wrap_lines", true)
         applyWrapLinesSetting(wrapLines)
+        if (::textEditor.isInitialized) updateLineNumbers()
     }
 
     private fun applyWrapLinesSetting(wrapLines: Boolean) {
@@ -482,6 +489,19 @@ class MainActivity : AppCompatActivity() {
                     file.content = newContent
                     file.isModified = newContent != file.originalContent
                     updateTabTitle(file)
+                    if (!applyingHistory && newContent != lastKnownText) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastHistoryPush > 600) {
+                            undoStack.addLast(lastKnownText to textEditor.selectionStart.coerceAtLeast(0))
+                            if (undoStack.size > 100) undoStack.removeFirst()
+                            redoStack.clear()
+                            lastHistoryPush = now
+                        }
+                    }
+                    lastKnownText = newContent
+                    updateStatusBar()
+                    updateLineNumbers()
+                    updateUndoRedoButtons()
                 }
             }
         })
@@ -509,6 +529,7 @@ class MainActivity : AppCompatActivity() {
             },
             KodaMenuItem(3, getString(R.string.menu_save), R.drawable.ic_menu_save) { saveCurrentFile() },
             KodaMenuItem(4, getString(R.string.menu_save_as), R.drawable.ic_menu_save_as) { saveFileAs() },
+            KodaMenuItem(9, getString(R.string.menu_recent), R.drawable.ic_menu_folder) { showRecentFiles() },
             KodaMenuItem(8, getString(R.string.menu_find_replace), R.drawable.ic_menu_search) { toggleFindReplace() },
             KodaMenuItem(5, getString(R.string.menu_settings), R.drawable.ic_menu_settings) { startActivity(Intent(this, SettingsActivity::class.java)) },
             KodaMenuItem(6, getString(R.string.menu_exit), R.drawable.ic_menu_exit) { handleExit() }
@@ -600,6 +621,77 @@ class MainActivity : AppCompatActivity() {
             updateFindCount()
             Toast.makeText(this, getString(R.string.find_replaced, n), Toast.LENGTH_SHORT).show()
         }
+    }
+
+
+    private fun setupUndoRedo() {
+        findViewById<ImageButton>(R.id.btnUndo).setOnClickListener {
+            if (undoStack.isEmpty()) return@setOnClickListener
+            redoStack.addLast(textEditor.text.toString() to textEditor.selectionStart.coerceAtLeast(0))
+            val (text, cursor) = undoStack.removeLast()
+            applyingHistory = true; textEditor.setText(text); applyingHistory = false
+            lastKnownText = text
+            textEditor.setSelection(cursor.coerceIn(0, text.length))
+            updateUndoRedoButtons(); updateStatusBar(); updateLineNumbers()
+        }
+        findViewById<ImageButton>(R.id.btnRedo).setOnClickListener {
+            if (redoStack.isEmpty()) return@setOnClickListener
+            undoStack.addLast(textEditor.text.toString() to textEditor.selectionStart.coerceAtLeast(0))
+            val (text, cursor) = redoStack.removeLast()
+            applyingHistory = true; textEditor.setText(text); applyingHistory = false
+            lastKnownText = text
+            textEditor.setSelection(cursor.coerceIn(0, text.length))
+            updateUndoRedoButtons(); updateStatusBar(); updateLineNumbers()
+        }
+        textEditor.setOnClickListener { updateStatusBar() }
+        editorScrollView.viewTreeObserver.addOnScrollChangedListener {
+            findViewById<TextView>(R.id.lineNumbers).scrollY = editorScrollView.scrollY
+        }
+        updateUndoRedoButtons(); updateStatusBar(); updateLineNumbers()
+    }
+
+    private fun updateUndoRedoButtons() {
+        findViewById<ImageButton>(R.id.btnUndo).alpha = if (undoStack.isEmpty()) 0.35f else 1f
+        findViewById<ImageButton>(R.id.btnRedo).alpha = if (redoStack.isEmpty()) 0.35f else 1f
+    }
+
+    private fun updateStatusBar() {
+        val text = textEditor.text.toString()
+        val cursor = textEditor.selectionStart.coerceIn(0, text.length)
+        val before = text.substring(0, cursor)
+        val line = before.count { it == '\n' } + 1
+        val col = cursor - (before.lastIndexOf('\n'))
+        val words = if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size
+        findViewById<TextView>(R.id.statusBar).text = getString(R.string.status_format, line, col, words, text.length)
+    }
+
+    private fun updateLineNumbers() {
+        val gutter = findViewById<TextView>(R.id.lineNumbers)
+        if (!prefs.getBoolean("line_numbers", false)) { gutter.visibility = View.GONE; return }
+        gutter.visibility = View.VISIBLE
+        gutter.textSize = textEditor.textSize / resources.displayMetrics.scaledDensity
+        val lines = textEditor.text.toString().count { it == '\n' } + 1
+        gutter.text = (1..lines).joinToString("\n")
+    }
+
+    private fun recordRecent(name: String, path: String) {
+        val existing = prefs.getString("recent_files", "")!!.lines().filter { it.isNotBlank() && !it.endsWith("|" + path) }
+        val updated = (listOf(name + "|" + path) + existing).take(10)
+        prefs.edit().putString("recent_files", updated.joinToString("\n")).apply()
+    }
+
+    private fun showRecentFiles() {
+        val entries = prefs.getString("recent_files", "")!!.lines().filter { it.contains("|") }
+        if (entries.isEmpty()) { Toast.makeText(this, R.string.recent_empty, Toast.LENGTH_SHORT).show(); return }
+        CustomOptionDialog(this)
+            .setTitle(getString(R.string.menu_recent))
+            .setOptions(entries.map { it.substringBefore("|") })
+            .setOnOkClickListener { idx ->
+                val path = entries[idx].substringAfter("|")
+                hideStartPage()
+                openFileFromUri(Uri.parse(path))
+            }
+            .show()
     }
 
     private fun setupMenu() {
@@ -938,6 +1030,7 @@ class MainActivity : AppCompatActivity() {
             }
             openFile.isModified = false
             openFile.isNew = false
+            recordRecent(openFile.name, path)
             openFile.originalContent = openFile.content
             updateTabTitle(openFile)
             DebugLog.fileSave(openFile.name, path)
@@ -954,7 +1047,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun switchToFile(file: OpenFile) {
         currentFile = file
+        undoStack.clear(); redoStack.clear(); lastKnownText = file.content
+        applyingHistory = true
         textEditor.setText(file.content)
+        applyingHistory = false
+        updateStatusBar(); updateLineNumbers(); updateUndoRedoButtons()
         editorScrollView.resetScroll()
         
         for (i in 0 until tabContainer.childCount) {
