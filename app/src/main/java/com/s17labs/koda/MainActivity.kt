@@ -82,7 +82,8 @@ class MainActivity : AppCompatActivity() {
         val openNewEnabled = prefs.getBoolean("open_new", true)
         DebugLog.i("onCreate: openLastEnabled=$openLastEnabled, openNewEnabled=$openNewEnabled, openedFromIntent=$openedFromIntent, restoredSession=$restoredSession")
 
-        if (!restoredSession && !openedFromIntent) {
+        val restoredUnsaved = if (!recreated && !openedFromIntent) restorePreviousUnsavedSession() else false
+        if (!restoredSession && !openedFromIntent && !restoredUnsaved) {
             var newFile: OpenFile? = null
 
             if (openNewEnabled) {
@@ -275,6 +276,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (!discardSessionOnExit) {
+            currentFile?.let { file ->
+                file.content = textEditor.text.toString()
+                file.isModified = file.content != file.originalContent
+            }
+            saveSession()
+        }
         if (prefs.getBoolean("auto_save", false)) {
             currentFile?.let { file ->
                 file.content = textEditor.text.toString()
@@ -307,24 +315,25 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun restorePreviousUnsavedSession() {
+    private fun restorePreviousUnsavedSession(): Boolean {
         val sessionData = prefs.getString("open_session", null)
         val savedSession = sessionData?.let { SessionState.parse(it) }
         if (savedSession != null && savedSession.hasUnsavedChanges) {
             restoreSessionFiles(savedSession)
             saveSession()
             DebugLog.i("Restored previous unsaved session: tabs=${savedSession.files.size}, active=${savedSession.activeIndex}")
-            return
+            return true
         }
 
-        val lastFileData = prefs.getString("last_file", null) ?: return
-        val lastFile = OpenFile.fromJson(lastFileData) ?: return
-        if (!lastFile.isModified) return
+        val lastFileData = prefs.getString("last_file", null) ?: return false
+        val lastFile = OpenFile.fromJson(lastFileData) ?: return false
+        if (!lastFile.isModified) return false
 
         openFiles.add(lastFile)
         addTab(lastFile)
         saveSession()
         DebugLog.i("Restored previous unsaved last file: name=${lastFile.name}")
+        return true
     }
 
     private fun restoreSessionFiles(session: SessionState) {
@@ -347,7 +356,7 @@ class MainActivity : AppCompatActivity() {
             files = openFiles.toList(),
             activeIndex = currentFile?.let { openFiles.indexOf(it) } ?: -1
         )
-        prefs.edit().putString("open_session", session.serialize()).apply()
+        prefs.edit().putString("open_session", session.serialize()).commit()
     }
 
     private fun saveLastFile() {
