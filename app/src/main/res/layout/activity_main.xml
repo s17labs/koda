@@ -48,10 +48,10 @@
 
             <ImageButton android:id="@+id/btnUndo" android:layout_width="40dp" android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/undo"
-                android:padding="8dp" android:src="@drawable/ic_undo" app:tint="@color/kodaText" />
+                android:scaleType="centerInside" android:padding="6dp" android:src="@drawable/ic_undo" app:tint="@color/kodaText" />
             <ImageButton android:id="@+id/btnRedo" android:layout_width="40dp" android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/redo"
-                android:padding="8dp" android:src="@drawable/ic_redo" app:tint="@color/kodaText" />
+                android:scaleType="centerInside" android:padding="6dp" android:src="@drawable/ic_redo" app:tint="@color/kodaText" />
             <ImageButton
                 android:id="@+id/btnMenu"
                 android:layout_width="40dp"
