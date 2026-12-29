@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity() {
         setupMenu()
         setupFindReplace()
         setupUndoRedo()
+        setupEditorExtras()
         
         val recreated = savedInstanceState != null
         val restoredSession = if (recreated) restoreSession() else false
@@ -501,7 +502,7 @@ class MainActivity : AppCompatActivity() {
                     lastKnownText = newContent
                     updateStatusBar()
                     updateLineNumbers()
-                    updateUndoRedoButtons()
+                    
                 }
             }
         })
@@ -511,9 +512,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showCustomMenu(anchorView: View) {
-        val popupView = layoutInflater.inflate(R.layout.popup_menu, null)
-        val container = popupView.findViewById<LinearLayout>(R.id.customMenuContainer)
-
         val menuItems = listOf(
             KodaMenuItem(1, getString(R.string.menu_new), R.drawable.ic_menu_new) { 
                 hideStartPage()
@@ -530,18 +528,24 @@ class MainActivity : AppCompatActivity() {
             KodaMenuItem(3, getString(R.string.menu_save), R.drawable.ic_menu_save) { saveCurrentFile() },
             KodaMenuItem(4, getString(R.string.menu_save_as), R.drawable.ic_menu_save_as) { saveFileAs() },
             KodaMenuItem(9, getString(R.string.menu_recent), R.drawable.ic_menu_folder) { showRecentFiles() },
-            KodaMenuItem(8, getString(R.string.menu_find_replace), R.drawable.ic_menu_search) { toggleFindReplace() },
             KodaMenuItem(5, getString(R.string.menu_settings), R.drawable.ic_menu_settings) { startActivity(Intent(this, SettingsActivity::class.java)) },
             KodaMenuItem(6, getString(R.string.menu_exit), R.drawable.ic_menu_exit) { handleExit() }
         )
 
-        for (item in menuItems) {
+        showMenuPopup(anchorView, menuItems)
+    }
+
+    private fun showMenuPopup(anchorView: View, menuItems: List<KodaMenuItem>, enabled: List<Boolean> = menuItems.map { true }) {
+        val popupView = layoutInflater.inflate(R.layout.popup_menu, null)
+        val container = popupView.findViewById<LinearLayout>(R.id.customMenuContainer)
+        for ((index, item) in menuItems.withIndex()) {
             val itemView = layoutInflater.inflate(R.layout.menu_item, container, false)
             itemView.findViewById<ImageView>(R.id.menuIcon).setImageResource(item.icon)
             itemView.findViewById<TextView>(R.id.menuText).text = item.title
+            itemView.alpha = if (enabled[index]) 1f else 0.35f
             itemView.setOnClickListener {
                 customMenuPopupWindow?.dismiss()
-                item.action()
+                if (enabled[index]) item.action()
             }
             container.addView(itemView)
         }
@@ -577,7 +581,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateFindCount() {
         val q = findViewById<EditText>(R.id.findInput).text.toString()
         val n = FindReplace.count(textEditor.text.toString(), q)
-        findViewById<TextView>(R.id.findCount).text = if (q.isEmpty()) "" else n.toString()
+        val fc = findViewById<TextView>(R.id.findCount); fc.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE; fc.text = getString(R.string.find_matches, n)
     }
 
     private fun findNextMatch() {
@@ -625,34 +629,41 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun setupUndoRedo() {
-        findViewById<ImageButton>(R.id.btnUndo).setOnClickListener {
-            if (undoStack.isEmpty()) return@setOnClickListener
+        findViewById<ImageButton>(R.id.btnEditMenu).setOnClickListener { view -> showEditMenu(view) }
+    }
+    private fun doUndo() {
+            if (undoStack.isEmpty()) return
             redoStack.addLast(textEditor.text.toString() to textEditor.selectionStart.coerceAtLeast(0))
             val (text, cursor) = undoStack.removeLast()
             applyingHistory = true; textEditor.setText(text); applyingHistory = false
             lastKnownText = text
             textEditor.setSelection(cursor.coerceIn(0, text.length))
-            updateUndoRedoButtons(); updateStatusBar(); updateLineNumbers()
-        }
-        findViewById<ImageButton>(R.id.btnRedo).setOnClickListener {
-            if (redoStack.isEmpty()) return@setOnClickListener
+            updateStatusBar(); updateLineNumbers()
+    }
+    private fun doRedo() {
+            if (redoStack.isEmpty()) return
             undoStack.addLast(textEditor.text.toString() to textEditor.selectionStart.coerceAtLeast(0))
             val (text, cursor) = redoStack.removeLast()
             applyingHistory = true; textEditor.setText(text); applyingHistory = false
             lastKnownText = text
             textEditor.setSelection(cursor.coerceIn(0, text.length))
-            updateUndoRedoButtons(); updateStatusBar(); updateLineNumbers()
-        }
+            updateStatusBar(); updateLineNumbers()
+    }
+    private fun setupEditorExtras() {
         textEditor.setOnClickListener { updateStatusBar() }
         editorScrollView.viewTreeObserver.addOnScrollChangedListener {
             findViewById<TextView>(R.id.lineNumbers).scrollY = editorScrollView.scrollY
         }
-        updateUndoRedoButtons(); updateStatusBar(); updateLineNumbers()
+        updateStatusBar(); updateLineNumbers()
     }
 
-    private fun updateUndoRedoButtons() {
-        findViewById<ImageButton>(R.id.btnUndo).alpha = if (undoStack.isEmpty()) 0.35f else 1f
-        findViewById<ImageButton>(R.id.btnRedo).alpha = if (redoStack.isEmpty()) 0.35f else 1f
+    private fun showEditMenu(anchorView: View) {
+        val items = listOf(
+            KodaMenuItem(1, getString(R.string.undo), R.drawable.ic_undo) { doUndo() },
+            KodaMenuItem(2, getString(R.string.redo), R.drawable.ic_redo) { doRedo() },
+            KodaMenuItem(3, getString(R.string.menu_find_replace), R.drawable.ic_menu_search) { toggleFindReplace() }
+        )
+        showMenuPopup(anchorView, items, listOf(undoStack.isNotEmpty(), redoStack.isNotEmpty(), true))
     }
 
     private fun updateStatusBar() {
@@ -660,9 +671,9 @@ class MainActivity : AppCompatActivity() {
         val cursor = textEditor.selectionStart.coerceIn(0, text.length)
         val before = text.substring(0, cursor)
         val line = before.count { it == '\n' } + 1
-        val col = cursor - (before.lastIndexOf('\n'))
         val words = if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size
-        findViewById<TextView>(R.id.statusBar).text = getString(R.string.status_format, line, col, words, text.length)
+        findViewById<TextView>(R.id.statusLine).text = getString(R.string.status_line, line)
+        findViewById<TextView>(R.id.statusCounts).text = getString(R.string.status_counts, words, text.length)
     }
 
     private fun updateLineNumbers() {
@@ -1051,7 +1062,7 @@ class MainActivity : AppCompatActivity() {
         applyingHistory = true
         textEditor.setText(file.content)
         applyingHistory = false
-        updateStatusBar(); updateLineNumbers(); updateUndoRedoButtons()
+        updateStatusBar(); updateLineNumbers(); 
         editorScrollView.resetScroll()
         
         for (i in 0 until tabContainer.childCount) {

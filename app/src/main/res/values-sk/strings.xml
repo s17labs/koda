@@ -127,4 +127,9 @@
     <string name="setting_line_numbers">Čísla riadkov</string>
     <string name="setting_line_numbers_desc">Zobraziť čísla riadkov v editore</string>
     <string name="status_format">Riadok %1$d, Stĺpec %2$d   %3$d slov   %4$d znakov</string>
+    <string name="status_line">Riadok %1$d</string>
+    <string name="status_counts">%1$d slov · %2$d znakov</string>
+    <string name="find_matches">%1$d zhôd</string>
+    <string name="find_next_label">Nájsť ďalší</string>
+    <string name="replace_all_label">Nahradiť všetky</string>
 </resources>
