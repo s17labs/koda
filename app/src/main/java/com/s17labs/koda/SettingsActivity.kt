@@ -176,7 +176,7 @@ class SettingsActivity : AppCompatActivity() {
         switchOpenLast.isChecked = prefs.getBoolean("open_last", false)
         switchAutoSave.isChecked = prefs.getBoolean("auto_save", false)
         switchWrapLines.isChecked = prefs.getBoolean("wrap_lines", true)
-        switchLineNumbers.isChecked = prefs.getBoolean("line_numbers", false)
+        switchLineNumbers.isChecked = prefs.getBoolean("line_numbers", true)
         switchWakeLock.isChecked = prefs.getBoolean("wake_lock", false)
 
         val language = prefs.getString("language", "English")

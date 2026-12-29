@@ -678,7 +678,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateLineNumbers() {
         val gutter = findViewById<TextView>(R.id.lineNumbers)
-        if (!prefs.getBoolean("line_numbers", false)) { gutter.visibility = View.GONE; return }
+        val show = prefs.getBoolean("line_numbers", true)
+        findViewById<View>(R.id.statusBar).visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) { gutter.visibility = View.GONE; return }
         gutter.visibility = View.VISIBLE
         gutter.textSize = textEditor.textSize / resources.displayMetrics.scaledDensity
         val lines = textEditor.text.toString().count { it == '\n' } + 1

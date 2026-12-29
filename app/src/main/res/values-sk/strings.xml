@@ -124,8 +124,8 @@
     <string name="redo">Znovu</string>
     <string name="menu_recent">Nedávne súbory</string>
     <string name="recent_empty">Zatiaľ žiadne nedávne súbory</string>
-    <string name="setting_line_numbers">Čísla riadkov</string>
-    <string name="setting_line_numbers_desc">Zobraziť čísla riadkov v editore</string>
+    <string name="setting_line_numbers">Čísla riadkov a stavový riadok</string>
+    <string name="setting_line_numbers_desc">Zobraziť čísla riadkov a spodný stavový riadok</string>
     <string name="status_format">Riadok %1$d, Stĺpec %2$d   %3$d slov   %4$d znakov</string>
     <string name="status_line">Riadok %1$d</string>
     <string name="status_counts">%1$d slov · %2$d znakov</string>

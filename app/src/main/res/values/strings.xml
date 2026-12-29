@@ -126,8 +126,8 @@
     <string name="redo">Redo</string>
     <string name="menu_recent">Recent Files</string>
     <string name="recent_empty">No recent files yet</string>
-    <string name="setting_line_numbers">Line Numbers</string>
-    <string name="setting_line_numbers_desc">Show line numbers in the editor</string>
+    <string name="setting_line_numbers">Line Numbers &amp; Status Bar</string>
+    <string name="setting_line_numbers_desc">Show line numbers and the bottom status bar</string>
     <string name="status_format">Ln %1$d, Col %2$d   %3$d words   %4$d chars</string>
     <string name="status_line">Line %1$d</string>
     <string name="status_counts">%1$d words · %2$d characters</string>
