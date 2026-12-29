@@ -174,9 +174,9 @@
             <EditText android:id="@+id/replaceInput" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp"
                 android:hint="@string/replace_hint" android:singleLine="true" android:textColor="@color/kodaText"
                 android:textColorHint="@color/kodaTextSecondary" android:background="@drawable/edit_text_background" android:paddingHorizontal="8dp" />
-            <Button android:id="@+id/btnFindNext" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/find_next" android:background="@drawable/btn_dialog_secondary" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:layout_marginStart="6dp" />
-            <Button android:id="@+id/btnReplace" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/replace_one" android:background="@drawable/btn_dialog_secondary" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:layout_marginStart="6dp" />
-            <Button android:id="@+id/btnReplaceAll" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/replace_all" android:background="@drawable/btn_dialog_secondary" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:layout_marginStart="6dp" />
+            <Button android:id="@+id/btnFindNext" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/find_next" android:background="@drawable/btn_dialog_secondary" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginStart="4dp" />
+            <Button android:id="@+id/btnReplace" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/replace_one" android:background="@drawable/btn_dialog_secondary" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginStart="4dp" />
+            <Button android:id="@+id/btnReplaceAll" android:layout_width="wrap_content" android:layout_height="40dp" android:text="@string/replace_all" android:background="@drawable/btn_dialog_secondary" android:textColor="@color/kodaBlue" android:textAllCaps="false" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginStart="4dp" />
         </LinearLayout>
     </LinearLayout>
 
