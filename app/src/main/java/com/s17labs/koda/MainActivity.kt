@@ -679,13 +679,41 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateLineNumbers() {
         val gutter = findViewById<TextView>(R.id.lineNumbers)
-        val show = prefs.getBoolean("line_numbers", true) && openFiles.isNotEmpty()
-        findViewById<View>(R.id.statusBar).visibility = if (show) View.VISIBLE else View.GONE
+        val hasFile = openFiles.isNotEmpty()
+        val showStatus = prefs.getBoolean("status_bar", prefs.getBoolean("line_numbers", true)) && hasFile
+        findViewById<View>(R.id.statusBar).visibility = if (showStatus) View.VISIBLE else View.GONE
+        val show = prefs.getBoolean("line_numbers", true) && hasFile
         if (!show) { gutter.visibility = View.GONE; return }
         gutter.visibility = View.VISIBLE
         gutter.textSize = textEditor.textSize / resources.displayMetrics.scaledDensity
-        val lines = textEditor.text.toString().count { it == '\n' } + 1
-        gutter.text = (1..lines).joinToString("\n")
+        gutter.setLineSpacing(textEditor.lineSpacingExtra, textEditor.lineSpacingMultiplier)
+        val text = textEditor.text.toString()
+        val layout = textEditor.layout
+        if (layout == null) {
+            textEditor.post { updateLineNumbers() }
+            val lines = text.count { it == '\n' } + 1
+            gutter.text = (1..lines).joinToString("\n")
+            return
+        }
+        // One gutter row per visual row: number on first row of a logical
+        // line, blank rows where wrap continues it.
+        val rows = StringBuilder()
+        var logical = 1
+        var offset = 0
+        while (true) {
+            val visual = layout.getLineForOffset(offset)
+            rows.append(logical)
+            val nextBreak = text.indexOf('\n', offset)
+            val endOffset = if (nextBreak == -1) text.length else nextBreak
+            val endVisual = layout.getLineForOffset(endOffset)
+            repeat(endVisual - visual) { rows.append("\n") }
+            if (nextBreak == -1) break
+            rows.append("\n")
+            logical++
+            offset = nextBreak + 1
+        }
+        gutter.text = rows.toString()
+        gutter.scrollY = editorScrollView.scrollY
     }
 
     private fun recordRecent(name: String, path: String) {
@@ -697,13 +725,17 @@ class MainActivity : AppCompatActivity() {
     private fun showRecentFiles() {
         val entries = prefs.getString("recent_files", "")!!.lines().filter { it.contains("|") }
         if (entries.isEmpty()) { Toast.makeText(this, R.string.recent_empty, Toast.LENGTH_SHORT).show(); return }
-        CustomOptionDialog(this)
+        CustomRecentFilesDialog(this)
             .setTitle(getString(R.string.menu_recent))
-            .setOptions(entries.map { it.substringBefore("|") })
-            .setOnOkClickListener { idx ->
+            .setEntries(entries.map { it.substringBefore("|") })
+            .setOnPickListener { idx ->
                 val path = entries[idx].substringAfter("|")
                 hideStartPage()
                 openFileFromUri(Uri.parse(path))
+            }
+            .setOnClearListener {
+                prefs.edit().remove("recent_files").apply()
+                Toast.makeText(this, R.string.recent_cleared, Toast.LENGTH_SHORT).show()
             }
             .show()
     }

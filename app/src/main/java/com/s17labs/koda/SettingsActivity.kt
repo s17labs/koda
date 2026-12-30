@@ -24,6 +24,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var switchAutoSave: CustomToggleView
     private lateinit var switchWrapLines: CustomToggleView
     private lateinit var switchLineNumbers: CustomToggleView
+    private lateinit var switchStatusBar: CustomToggleView
     private lateinit var switchWakeLock: CustomToggleView
 
     private lateinit var textLanguageValue: TextView
@@ -79,6 +80,7 @@ class SettingsActivity : AppCompatActivity() {
         switchAutoSave = findViewById(R.id.switchAutoSave)
         switchWrapLines = findViewById(R.id.switchWrapLines)
         switchLineNumbers = findViewById(R.id.switchLineNumbers)
+        switchStatusBar = findViewById(R.id.switchStatusBar)
         switchWakeLock = findViewById(R.id.switchWakeLock)
 
         textLanguageValue = findViewById(R.id.textLanguageValue)
@@ -138,6 +140,9 @@ class SettingsActivity : AppCompatActivity() {
             prefs.edit().putBoolean("wrap_lines", isChecked).apply()
         }
 
+        switchStatusBar.setOnCheckedChangeListener { isChecked ->
+            prefs.edit().putBoolean("status_bar", isChecked).apply()
+        }
         switchLineNumbers.setOnCheckedChangeListener { isChecked ->
             prefs.edit().putBoolean("line_numbers", isChecked).apply()
         }
@@ -177,6 +182,7 @@ class SettingsActivity : AppCompatActivity() {
         switchAutoSave.isChecked = prefs.getBoolean("auto_save", false)
         switchWrapLines.isChecked = prefs.getBoolean("wrap_lines", true)
         switchLineNumbers.isChecked = prefs.getBoolean("line_numbers", true)
+        switchStatusBar.isChecked = prefs.getBoolean("status_bar", prefs.getBoolean("line_numbers", true))
         switchWakeLock.isChecked = prefs.getBoolean("wake_lock", false)
 
         val language = prefs.getString("language", "English")
