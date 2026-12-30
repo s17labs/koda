@@ -433,7 +433,10 @@ class MainActivity : AppCompatActivity() {
         textEditor.isVerticalScrollBarEnabled = false
         textEditor.isHorizontalScrollBarEnabled = false
         textEditor.overScrollMode = View.OVER_SCROLL_NEVER
-        
+        textEditor.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) updateLineNumbers()
+        }
+
         setupStartPage()
         applyEditorSettings()
     }

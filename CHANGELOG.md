@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- Line numbers recompute after rotation or window resize
+
 - Line numbers align with wrapped lines and scroll to the end of the file. Line Numbers and Status Bar are separate settings. Smaller dialog buttons. Recent Files is a tappable scrollable list with a Clear option.
 
 ## [0.2.0] - 2026-12-30
