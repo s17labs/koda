@@ -679,7 +679,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateLineNumbers() {
         val gutter = findViewById<TextView>(R.id.lineNumbers)
-        val show = prefs.getBoolean("line_numbers", true)
+        val show = prefs.getBoolean("line_numbers", true) && openFiles.isNotEmpty()
         findViewById<View>(R.id.statusBar).visibility = if (show) View.VISIBLE else View.GONE
         if (!show) { gutter.visibility = View.GONE; return }
         gutter.visibility = View.VISIBLE
@@ -1203,6 +1203,7 @@ class MainActivity : AppCompatActivity() {
         val hasLastFile = prefs.getString("last_file", null) != null
 
         startPage.visibility = View.VISIBLE
+        updateLineNumbers()
         textEmptyState.visibility = View.GONE
         toolbarTitle.visibility = View.GONE
 
