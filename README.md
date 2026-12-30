@@ -7,7 +7,11 @@ Built for focused writing and coding sessions with multi-tab editing, smart file
 
 ## Features
 
-- **Multi-tab editing** — Work with several files at once without breaking your flow.
+- **Multi-tab editing** — Work with several files at once without breaking your flow. Unsaved tabs are restored on relaunch, even after process death.
+- **Find & Replace** — Case-insensitive find next with wrap-around and match count, replace current match or all.
+- **Undo & redo** — Grouped history that undoes like you type, from the edit menu.
+- **Line numbers & status bar** — Optional gutter plus line, word and character counts. Hidden on the start screen.
+- **Recent files** — Reopen the last 10 opened or saved files from the menu.
 - **File management** — Create, open, save, and save-as with smart auto-naming.
 - **Unsaved changes detection** — Get prompted before closing or switching away from modified files.
 - **Customize editor** — Choose font family, size, line wrap, auto-save, and default save folder.
@@ -15,9 +19,11 @@ Built for focused writing and coding sessions with multi-tab editing, smart file
 - **WakeLock support** — Keep your screen on while writing or reviewing long documents.
 - **Language support** — Available in English and Slovak (Slovenčina).
 
-## Screenshot
+## Screenshots
 
-<img width="320" alt="Screenshot_20260419-210201" src="https://github.com/user-attachments/assets/d10f2efd-1099-413f-80eb-1edf9646fbfe" />
+| Start | Editor | Settings |
+|---|---|---|
+| <img width="270" alt="Koda start screen" src="website/assets/start.png" /> | <img width="270" alt="Koda editor with line numbers and status bar" src="website/assets/editor.png" /> | <img width="270" alt="Koda settings" src="website/assets/settings.png" /> |
 
 Dark theme designed for clarity.
 
