@@ -97,7 +97,7 @@
             <TextView android:id="@+id/lineNumbers" android:layout_width="wrap_content" android:layout_height="match_parent"
                 android:background="@color/kodaEditorBg" android:textColor="@color/kodaTextSecondary"
                 android:typeface="monospace" android:textSize="14sp" android:gravity="top|end"
-                android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingTop="16dp" android:visibility="gone" />
+                android:paddingStart="8dp" android:paddingEnd="4dp" android:paddingTop="16dp" android:paddingBottom="16dp" android:includeFontPadding="false" android:visibility="gone" />
             <com.s17labs.koda.EditorScrollView
                 android:id="@+id/editorScrollView"
                 android:layout_width="0dp"
@@ -122,7 +122,7 @@
                     android:textSelectHandleLeft="@drawable/selection_handle_hidden"
                     android:textSelectHandleRight="@drawable/selection_handle_hidden"
                     android:scrollbars="none"
-                    android:overScrollMode="never" />
+                    android:overScrollMode="never" android:includeFontPadding="false" />
 
             </com.s17labs.koda.EditorScrollView>
 

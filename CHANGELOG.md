@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Line numbers align with wrapped lines and scroll to the end of the file. Line Numbers and Status Bar are separate settings. Smaller dialog buttons. Recent Files is a tappable scrollable list with a Clear option.
+
 ## [0.2.0] - 2026-12-30
 
 - Remake the website in `website/` with the app design system, real screenshots and English/Slovak toggle, deployed to GitHub Pages from that folder.
