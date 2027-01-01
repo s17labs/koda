@@ -166,7 +166,7 @@ jobs:
           cat release-notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Koda v${{ steps.ver.outputs.version }}
           tag_name: v${{ steps.ver.outputs.version }}
