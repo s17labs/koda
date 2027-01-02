@@ -66,6 +66,10 @@ nav{margin-left:auto;display:flex;align-items:center;gap:20px;flex-wrap:wrap;jus
 nav a{color:#fff;text-decoration:none;font-weight:500;font-size:15px}
 nav a:hover{text-decoration:underline;text-underline-offset:4px}
 .lang{background:var(--dialog);color:#fff;border:1px solid var(--border);padding:6px 8px;font:inherit;font-size:14px;border-radius:0}
+.menu-btn{display:none;width:40px;height:40px;padding:0;border:1px solid var(--border);background:var(--dialog);color:#fff;flex-direction:column;align-items:center;justify-content:center;flex:none}
+.menu-btn span{display:block;width:18px;height:2px;background:#fff}
+.menu-btn span+span{margin-top:4px}
+.menu-btn[aria-expanded="true"]{background:var(--panel);border-color:var(--border-2)}
 
 .hero{padding:56px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);gap:56px;align-items:start}
 .eyebrow{color:var(--accent);font-family:ui-monospace,"Noto Sans Mono",Menlo,Consolas,monospace;font-weight:700;font-size:15px}
@@ -116,13 +120,16 @@ footer a{color:var(--muted);text-decoration:none}
 footer a:hover{color:var(--text)}
 
 @media(max-width:860px){
-  .bar{flex-wrap:wrap;align-items:center;row-gap:8px}
-  .logo{flex:none;order:1}
-  .lang{margin-left:auto;order:2}
-  nav{width:100%;margin-left:0;justify-content:flex-start;gap:14px 16px;order:3}
-  section,.final{scroll-margin-top:112px}
+  .bar{flex-wrap:nowrap;align-items:center;position:relative}
+  .logo{flex:none;margin-right:auto}
+  .menu-btn{display:inline-flex;order:2}
+  .lang{margin-left:8px;order:3}
+  nav{display:none;position:absolute;left:0;right:0;top:100%;margin:0;padding:8px 24px 12px;background:var(--dialog);border-bottom:1px solid var(--border);flex-direction:column;align-items:stretch;gap:0;z-index:6}
+  nav.open{display:flex}
+  nav a{padding:12px 0;border-top:1px solid var(--border);font-size:16px}
+  section,.final{scroll-margin-top:72px}
   .hero{padding-top:36px;grid-template-columns:1fr;gap:32px}
-  .hero .shot{max-width:320px}
+  .hero .shot{width:100%;max-width:none}
   .screens{grid-template-columns:1fr;max-width:320px;margin-left:auto;margin-right:auto}
   .download{grid-template-columns:1fr}
   section{padding-top:64px}
@@ -140,7 +147,10 @@ footer a:hover{color:var(--text)}
 <header>
   <div class="wrap bar">
     <a class="logo" href="#"><img src="assets/logo.svg" width="32" height="30" alt=""> Koda</a>
-    <nav>
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="Menu" data-en-aria="Menu" data-sk-aria="Ponuka">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="siteNav">
       <a href="#features" data-en="Features" data-sk="Funkcie">Features</a>
       <a href="#screens" data-en="Screens" data-sk="Obrazovky">Screens</a>
       <a href="#download" data-en="Download" data-sk="Stiahnuť">Download</a>
@@ -277,6 +287,8 @@ footer a:hover{color:var(--text)}
 </footer>
 <script>
 const lang=document.getElementById('lang');
+const menuBtn=document.getElementById('menuBtn');
+const siteNav=document.getElementById('siteNav');
 function setLang(l){
   document.documentElement.lang=l;
   document.querySelectorAll('[data-en]').forEach(e=>{e.textContent=e.dataset[l]});
@@ -284,9 +296,30 @@ function setLang(l){
   document.querySelectorAll('[data-en-aria]').forEach(e=>{e.setAttribute('aria-label',e.dataset[l+'Aria'])});
   try{localStorage.kodaLang=l}catch(_){}
 }
+function setMenu(open){
+  siteNav.classList.toggle('open',open);
+  menuBtn.setAttribute('aria-expanded',open?'true':'false');
+  if(open){
+    const first=siteNav.querySelector('a');
+    if(first) first.focus();
+  }
+}
 lang.value=(function(){try{return localStorage.kodaLang}catch(_){}})()||'en';
 setLang(lang.value);
 lang.onchange=()=>setLang(lang.value);
+menuBtn.onclick=()=>setMenu(menuBtn.getAttribute('aria-expanded')!=='true');
+siteNav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setMenu(false)));
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&menuBtn.getAttribute('aria-expanded')==='true'){
+    setMenu(false);
+    menuBtn.focus();
+  }
+});
+document.addEventListener('click',e=>{
+  if(menuBtn.getAttribute('aria-expanded')!=='true') return;
+  if(!siteNav.contains(e.target)&&e.target!==menuBtn&&!menuBtn.contains(e.target)) setMenu(false);
+});
+window.addEventListener('resize',()=>{if(window.innerWidth>860) setMenu(false);});
 document.getElementById('year').textContent=new Date().getFullYear();
 </script>
 </body>
