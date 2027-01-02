@@ -13,6 +13,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.documentfile.provider.DocumentFile
+import com.s17labs.koda.session.AndroidPrefsStore
+import com.s17labs.koda.session.SessionStore
 import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
@@ -117,7 +119,8 @@ class SettingsActivity : AppCompatActivity() {
             if (isChecked) {
                 prefs.edit().putBoolean("open_last", true).apply()
             } else {
-                prefs.edit().putBoolean("open_last", false).remove("last_file").apply()
+                prefs.edit().putBoolean("open_last", false).apply()
+                SessionStore(filesDir, AndroidPrefsStore(prefs)).clearLastFile()
             }
             val bothEnabled = switchOpenNew.isChecked && isChecked
             textOpenNewDesc.text = if (bothEnabled) {

@@ -35,7 +35,7 @@
     <string name="setting_open_last_desc">Opens last edited file when app opens</string>
     <string name="setting_open_last_desc_both">Opens new empty file (active) and last file in separate tab</string>
     <string name="setting_auto_save">Auto Save</string>
-    <string name="setting_auto_save_desc">Automatically save currently editing file when window is closed</string>
+    <string name="setting_auto_save_desc">Automatically save the current file when the app is paused</string>
     <string name="setting_wrap_lines">Wrap Lines</string>
     <string name="setting_wrap_lines_desc">Wrap the line if text is too long</string>
     <string name="setting_wake_lock">Use WakeLock</string>
@@ -89,6 +89,21 @@
     <string name="file_saved">File saved</string>
     <string name="error_saving">Error saving file: %1$s</string>
     <string name="error_opening">Error opening file: %1$s</string>
+    <string name="error_opening_unknown">Unknown error</string>
+    <string name="error_opening_missing">No last file is available</string>
+    <string name="error_opening_unsupported">This file location is not supported</string>
+    <string name="session_save_failed">Could not keep the current session: %1$s</string>
+    <string name="large_file_title">Large file</string>
+    <string name="large_file_message">%1$s is larger than 1 MB. Opening it may use more memory. Open anyway?</string>
+    <string name="file_too_large">This file is larger than 8 MB and cannot be opened</string>
+    <string name="open_anyway">Open anyway</string>
+    <string name="file_changed_title">File changed</string>
+    <string name="file_changed_message">%1$s changed on disk. Overwrite it with your edits?</string>
+    <string name="overwrite">Overwrite</string>
+    <string name="reopen_file_title">Reopen file</string>
+    <string name="reopen_file_message">Koda no longer has access to %1$s. Reopen it to continue.</string>
+    <string name="reopen_file">Reopen</string>
+    <string name="permission_not_persisted">This file can be edited now, but it may need to be reopened after a restart.</string>
     <string name="settings_coming_soon">Settings coming soon</string>
     <string name="language_changed">Language changed to %1$s</string>
     

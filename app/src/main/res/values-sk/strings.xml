@@ -35,7 +35,7 @@
     <string name="setting_open_last_desc">Otvorí posledný upravovaný súbor pri spustení aplikácie</string>
     <string name="setting_open_last_desc_both">Otvorí nový prázdny súbor (aktívny) a posledný súbor v samostatnej karte</string>
     <string name="setting_auto_save">Automatické ukladanie</string>
-    <string name="setting_auto_save_desc">Automaticky uloží aktuálne upravovaný súbor pri zatvorení okna</string>
+    <string name="setting_auto_save_desc">Automaticky uloží aktuálny súbor, keď je aplikácia pozastavená</string>
     <string name="setting_wrap_lines">Zalamovať riadky</string>
     <string name="setting_wrap_lines_desc">Zalamovať riadok ak je text príliš dlhý</string>
     <string name="setting_wake_lock">Použiť WakeLock</string>
@@ -87,6 +87,21 @@
     <string name="file_saved">Súbor uložený</string>
     <string name="error_saving">Chyba pri ukladaní: %1$s</string>
     <string name="error_opening">Chyba pri otváraní: %1$s</string>
+    <string name="error_opening_unknown">Neznáma chyba</string>
+    <string name="error_opening_missing">Posledný súbor nie je k dispozícii</string>
+    <string name="error_opening_unsupported">Toto umiestnenie súboru nie je podporované</string>
+    <string name="session_save_failed">Aktuálnu reláciu sa nepodarilo uložiť: %1$s</string>
+    <string name="large_file_title">Veľký súbor</string>
+    <string name="large_file_message">%1$s je väčší ako 1 MB. Otvorenie môže použiť viac pamäte. Otvoriť aj tak?</string>
+    <string name="file_too_large">Tento súbor je väčší ako 8 MB a nedá sa otvoriť</string>
+    <string name="open_anyway">Otvoriť aj tak</string>
+    <string name="file_changed_title">Súbor sa zmenil</string>
+    <string name="file_changed_message">%1$s sa zmenil na disku. Prepísať ho vašimi úpravami?</string>
+    <string name="overwrite">Prepísať</string>
+    <string name="reopen_file_title">Znova otvoriť súbor</string>
+    <string name="reopen_file_message">Koda už nemá prístup k %1$s. Ak chcete pokračovať, otvorte ho znova.</string>
+    <string name="reopen_file">Znova otvoriť</string>
+    <string name="permission_not_persisted">Súbor môžete upraviť teraz, ale po reštarte ho možno bude treba otvoriť znova.</string>
     <string name="settings_coming_soon">Nastavenia čoskoro</string>
     <string name="language_changed">Jazyk zmenený na %1$s</string>
     
