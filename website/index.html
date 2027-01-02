@@ -65,7 +65,7 @@ header{background:var(--toolbar);position:sticky;top:0;z-index:5}
 nav{margin-left:auto;display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:flex-end}
 nav a{color:#fff;text-decoration:none;font-weight:500;font-size:15px}
 nav a:hover{text-decoration:underline;text-underline-offset:4px}
-.lang{background:var(--dialog);color:#fff;border:1px solid var(--border);padding:6px 8px;font:inherit;font-size:14px;border-radius:0}
+.lang{appearance:none;-webkit-appearance:none;box-sizing:border-box;height:40px;min-height:40px;background-color:var(--dialog);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%23fff' d='M0 0h10L5 6z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:10px 6px;color:#fff;border:1px solid var(--border);padding:0 26px 0 8px;font:inherit;font-size:14px;border-radius:0;line-height:38px;vertical-align:middle}
 .menu-btn{display:none;width:40px;height:40px;padding:0;border:1px solid var(--border);background:var(--dialog);color:#fff;flex-direction:column;align-items:center;justify-content:center;flex:none}
 .menu-btn span{display:block;width:18px;height:2px;background:#fff}
 .menu-btn span+span{margin-top:4px}
@@ -122,11 +122,15 @@ footer a:hover{color:var(--text)}
 @media(max-width:860px){
   .bar{flex-wrap:nowrap;align-items:center;position:relative}
   .logo{flex:none;margin-right:auto}
-  .menu-btn{display:inline-flex;order:2}
-  .lang{margin-left:8px;order:3}
-  nav{display:none;position:absolute;left:0;right:0;top:100%;margin:0;padding:8px 24px 12px;background:var(--dialog);border-bottom:1px solid var(--border);flex-direction:column;align-items:stretch;gap:0;z-index:6}
+  .lang{margin-left:8px}
+  .menu-btn{display:inline-flex;margin-left:8px}
+  nav{display:none;position:absolute;left:0;right:0;top:100%;margin:0;padding:8px 16px 12px;background:var(--dialog);border-bottom:1px solid var(--border);flex-direction:column;align-items:stretch;gap:0;z-index:6}
   nav.open{display:flex}
-  nav a{padding:12px 0;border-top:1px solid var(--border);font-size:16px}
+  nav a{padding:12px 8px;border-top:1px solid var(--border);font-size:16px}
+  nav a:hover{background:var(--panel);text-decoration:none}
+  nav a:active{background:var(--panel-press);text-decoration:none}
+  nav a:focus{outline:none}
+  nav a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--find)}
   section,.final{scroll-margin-top:72px}
   .hero{padding-top:36px;grid-template-columns:1fr;gap:32px}
   .hero .shot{width:100%;max-width:none}
@@ -147,9 +151,6 @@ footer a:hover{color:var(--text)}
 <header>
   <div class="wrap bar">
     <a class="logo" href="#"><img src="assets/logo.svg" width="32" height="30" alt=""> Koda</a>
-    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="Menu" data-en-aria="Menu" data-sk-aria="Ponuka">
-      <span></span><span></span><span></span>
-    </button>
     <nav id="siteNav">
       <a href="#features" data-en="Features" data-sk="Funkcie">Features</a>
       <a href="#screens" data-en="Screens" data-sk="Obrazovky">Screens</a>
@@ -160,6 +161,9 @@ footer a:hover{color:var(--text)}
       <option value="en">EN</option>
       <option value="sk">SK</option>
     </select>
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="siteNav" aria-label="Menu" data-en-aria="Menu" data-sk-aria="Ponuka">
+      <span></span><span></span><span></span>
+    </button>
   </div>
 </header>
 
