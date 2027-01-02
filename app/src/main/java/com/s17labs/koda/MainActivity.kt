@@ -6,7 +6,8 @@ import android.content.res.Configuration
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
-import android.os.PowerManager
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Menu
@@ -18,13 +19,23 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
+import com.s17labs.koda.editor.TextStats
+import com.s17labs.koda.editor.UndoHistory
+import com.s17labs.koda.io.DocumentIo
+import com.s17labs.koda.io.FileAccess
 import com.s17labs.koda.model.KodaMenuItem
 import com.s17labs.koda.model.OpenFile
 import com.s17labs.koda.model.SessionState
+import com.s17labs.koda.session.AndroidPrefsStore
+import com.s17labs.koda.session.LastFileRecord
+import com.s17labs.koda.session.PersistResult
+import com.s17labs.koda.session.SessionStore
 import java.io.File
 import java.io.FileWriter
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -37,28 +48,39 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabScrollView: HorizontalScrollView
     private lateinit var toolbarTitle: TextView
     private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var sessionStore: SessionStore
+    private lateinit var documentIo: DocumentIo
 
     private val openFiles = mutableListOf<OpenFile>()
     private var currentFile: OpenFile? = null
     private var savedLanguage: String = ""
     private var discardSessionOnExit = false
-    private val undoStack = ArrayDeque<Pair<String, Int>>()
-    private val redoStack = ArrayDeque<Pair<String, Int>>()
+    private val histories = mutableMapOf<String, UndoHistory>()
     private var applyingHistory = false
-    private var lastHistoryPush = 0L
-    private var lastKnownText = "" 
+    private var lastKnownText = ""
+    private var lastCursor = 0
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val persistExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val persistSessionTask = Runnable { persistSessionNow(showError = true) }
+    private val refreshChromeTask = Runnable {
+        updateStatusBar()
+        updateLineNumbers()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("koda_prefs", Context.MODE_PRIVATE)
-        
+        sessionStore = SessionStore(filesDir, AndroidPrefsStore(prefs))
+        documentIo = DocumentIo(contentResolver)
+
         savedLanguage = prefs.getString("language", "English") ?: "English"
         applyLocale()
-        
+
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        
+
         applySettings()
-        
+
         setupViews()
         setupEditor()
         setupTabs()
@@ -66,7 +88,12 @@ class MainActivity : AppCompatActivity() {
         setupFindReplace()
         setupUndoRedo()
         setupEditorExtras()
-        
+
+        val migrated = sessionStore.migrateIfNeeded()
+        if (!migrated.ok) {
+            reportPersistFailure(migrated)
+        }
+
         val recreated = savedInstanceState != null
         val restoredSession = if (recreated) restoreSession() else false
         if (recreated) {
@@ -85,7 +112,7 @@ class MainActivity : AppCompatActivity() {
             DebugLog.w("Intent received but no data: action=${intent?.action}")
             updateTabBarVisibility()
         }
-        
+
         val openLastEnabled = prefs.getBoolean("open_last", false)
         val openNewEnabled = prefs.getBoolean("open_new", true)
         DebugLog.i("onCreate: openLastEnabled=$openLastEnabled, openNewEnabled=$openNewEnabled, openedFromIntent=$openedFromIntent, restoredSession=$restoredSession")
@@ -101,25 +128,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             if (openLastEnabled) {
-                val lastFileData = prefs.getString("last_file", null)
-                DebugLog.i("Auto open last, data: ${lastFileData?.take(50)}")
-                if (lastFileData != null) {
-                    val lastFile = OpenFile.fromJson(lastFileData)
-                    DebugLog.i("Auto parsed lastFile: name=${lastFile?.name}, contentLength=${lastFile?.content?.length}")
-                    if (lastFile != null) {
-                        openFiles.add(lastFile)
-                        addTab(lastFile)
-                        if (!openNewEnabled) {
-                            currentFile = lastFile
-                            textEditor.setText(lastFile.content)
-                            DebugLog.i("Set editor text, length=${lastFile.content.length}")
-                        }
-                    } else {
-                        DebugLog.i("lastFile was null after parsing")
-                    }
-                } else {
-                    DebugLog.i("lastFileData was null")
-                }
+                openLastFile(activate = !openNewEnabled)
             }
 
             if (openNewEnabled && newFile != null) {
@@ -140,14 +149,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        
+
         val currentLang = prefs.getString("language", "English") ?: "English"
         if (savedLanguage != currentLang) {
             savedLanguage = currentLang
             recreate()
             return
         }
-        
+
         applySettings()
         applyEditorSettings()
         showStartPage()
@@ -189,7 +198,7 @@ class MainActivity : AppCompatActivity() {
             "Slovak" -> Locale("sk")
             else -> Locale.ENGLISH
         }
-        
+
         val currentLocale = resources.configuration.locales[0]
         if (currentLocale.language != locale.language) {
             Locale.setDefault(locale)
@@ -197,35 +206,6 @@ class MainActivity : AppCompatActivity() {
             config.setLocale(locale)
             resources.updateConfiguration(config, resources.displayMetrics)
         }
-    }
-
-    private fun checkDefaultSaveFolder() {
-        val hasDefaultFolder = prefs.getString("default_save_folder_uri", null) != null
-        if (!hasDefaultFolder) {
-            showFolderSetupPrompt()
-        }
-    }
-
-    private fun showFolderSetupPrompt() {
-        if (pendingFileForSave == null) {
-            pendingFileForSave = currentFile
-        }
-        if (pendingFileName.isEmpty()) {
-            pendingFileName = generateNewFileName()
-        }
-        CustomConfirmDialog(this)
-            .setTitle(getString(R.string.setup_save_folder))
-            .setMessage(getString(R.string.setup_save_folder_message))
-            .setPositiveButton(getString(R.string.choose_folder)) {
-                openDefaultFolderPicker()
-            }
-            .setNegativeButton(getString(R.string.later)) {
-                completePendingSave(false)
-            }
-            .setOnCancelClickListener {
-                completePendingSave(false)
-            }
-            .show()
     }
 
     private fun openDefaultFolderPicker() {
@@ -250,7 +230,7 @@ class MainActivity : AppCompatActivity() {
             "Sans Serif" -> Typeface.SANS_SERIF
             else -> Typeface.MONOSPACE
         }
-        
+
         val fontSize = prefs.getString("font_size", "M")
         val fontSizeSp = when (fontSize) {
             "XS" -> 10f
@@ -261,10 +241,10 @@ class MainActivity : AppCompatActivity() {
             "XL" -> 22f
             else -> 14f
         }
-        
+
         textEditor.typeface = fontType
         textEditor.textSize = fontSizeSp
-        
+
         val wrapLines = prefs.getBoolean("wrap_lines", true)
         applyWrapLinesSetting(wrapLines)
         if (::textEditor.isInitialized) updateLineNumbers()
@@ -285,17 +265,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        snapshotCurrentEditor()
         if (!discardSessionOnExit) {
-            currentFile?.let { file ->
-                file.content = textEditor.text.toString()
-                file.isModified = file.content != file.originalContent
-            }
-            saveSession()
+            persistSessionNow(showError = true, wait = true)
         }
         if (prefs.getBoolean("auto_save", false)) {
-            currentFile?.let { file ->
-                file.content = textEditor.text.toString()
-            }
             saveAllModifiedFiles()
         }
     }
@@ -303,51 +277,65 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         if (discardSessionOnExit) {
-            prefs.edit()
-                .remove("open_session")
-                .remove("last_file")
-                .apply()
+            sessionStore.clearSession()
+            sessionStore.clearLastFile()
             return
         }
+        snapshotCurrentEditor()
+        saveLastFile()
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(persistSessionTask)
+        mainHandler.removeCallbacks(refreshChromeTask)
+        ioExecutor.shutdown()
+        persistExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    private fun snapshotCurrentEditor() {
         currentFile?.let { file ->
             file.content = textEditor.text.toString()
             file.isModified = file.content != file.originalContent
         }
-        // Session already persisted in onPause, which always runs before
-        // onStop; writing it again here would double the commit cost.
-        saveLastFile()
     }
 
     private fun restoreSession(): Boolean {
-        val data = prefs.getString("open_session", null) ?: return false
-        val session = SessionState.parse(data) ?: return false
+        val session = sessionStore.loadSession() ?: return false
         restoreSessionFiles(session)
         return true
     }
 
     private fun restorePreviousUnsavedSession(): Boolean {
-        val sessionData = prefs.getString("open_session", null)
-        val savedSession = sessionData?.let { SessionState.parse(it) }
+        val savedSession = sessionStore.loadSession()
         if (savedSession != null && savedSession.hasUnsavedChanges) {
             restoreSessionFiles(savedSession)
-            saveSession()
+            schedulePersistSession()
             DebugLog.i("Restored previous unsaved session: tabs=${savedSession.files.size}, active=${savedSession.activeIndex}")
             return true
         }
 
-        val lastFileData = prefs.getString("last_file", null) ?: return false
-        val lastFile = OpenFile.fromJson(lastFileData) ?: return false
-        if (!lastFile.isModified) return false
-
-        openFiles.add(lastFile)
-        addTab(lastFile)
-        saveSession()
+        val lastFile = sessionStore.loadLastFile() ?: return false
+        if (!lastFile.hasUnsavedChanges) return false
+        val restored = OpenFile(
+            name = lastFile.name,
+            path = lastFile.path,
+            content = lastFile.unsavedContent ?: "",
+            originalContent = lastFile.originalContent ?: "",
+            isModified = true,
+            isNew = lastFile.path.isNullOrEmpty()
+        )
+        openFiles.add(restored)
+        addTab(restored)
+        schedulePersistSession()
         DebugLog.i("Restored previous unsaved last file: name=${lastFile.name}")
         return true
     }
 
     private fun restoreSessionFiles(session: SessionState) {
         openFiles.clear()
+        histories.clear()
+        tabContainer.removeAllViews()
         for (file in session.files) {
             openFiles.add(file)
             addTab(file)
@@ -361,19 +349,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveSession() {
+    private fun schedulePersistSession() {
+        mainHandler.removeCallbacks(persistSessionTask)
+        mainHandler.postDelayed(persistSessionTask, 400)
+    }
+
+    private fun persistSessionNow(showError: Boolean, wait: Boolean = false) {
+        snapshotCurrentEditor()
         val session = SessionState(
             files = openFiles.toList(),
             activeIndex = currentFile?.let { openFiles.indexOf(it) } ?: -1
         )
-        prefs.edit().putString("open_session", session.serialize()).commit()
+        val task = persistExecutor.submit<PersistResult> { sessionStore.saveSession(session) }
+        if (wait) {
+            val result = try {
+                task.get(4, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                PersistResult.failure(e.message ?: "Could not save the session")
+            }
+            if (!result.ok && showError) reportPersistFailure(result)
+        } else {
+            persistExecutor.execute {
+                val result = try {
+                    task.get()
+                } catch (e: Exception) {
+                    PersistResult.failure(e.message ?: "Could not save the session")
+                }
+                if (!result.ok && showError) {
+                    runOnUiThread { reportPersistFailure(result) }
+                }
+            }
+        }
+    }
+
+    private fun reportPersistFailure(result: PersistResult) {
+        DebugLog.e("Session persist failed: ${result.error}")
+        Toast.makeText(this, getString(R.string.session_save_failed, result.error ?: ""), Toast.LENGTH_LONG).show()
     }
 
     private fun saveLastFile() {
         currentFile?.let { file ->
             if (!file.isNew && file.path != null) {
                 file.content = textEditor.text.toString()
-                prefs.edit().putString("last_file", file.toJson()).commit()
+                persistExecutor.execute {
+                    val result = sessionStore.saveLastFile(
+                        LastFileRecord(
+                            name = file.name,
+                            path = file.path,
+                            unsavedContent = if (file.isModified) file.content else null,
+                            originalContent = if (file.isModified) file.originalContent else null
+                        )
+                    )
+                    if (!result.ok) runOnUiThread { reportPersistFailure(result) }
+                }
             }
         }
     }
@@ -381,7 +409,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveAllModifiedFiles() {
         for (file in openFiles) {
             if (file.isModified && !file.isNew && file.path != null) {
-                writeToFile(file, false)
+                writeToFile(file, showToast = false, checkExternalChange = false) { }
             }
         }
     }
@@ -447,34 +475,23 @@ class MainActivity : AppCompatActivity() {
             newFile()
             updateTabBarVisibility()
         }
-        
+
         startPage.findViewById<LinearLayout>(R.id.btnOpenFile).setOnClickListener {
             hideStartPage()
             openFile()
         }
-        
+
         startPage.findViewById<LinearLayout>(R.id.btnOpenMultiple).setOnClickListener {
             hideStartPage()
             openMultipleFiles()
         }
-        
+
         startPage.findViewById<LinearLayout>(R.id.btnOpenLast).setOnClickListener {
             if (!prefs.getBoolean("open_last", false)) {
                 return@setOnClickListener
             }
-            val lastFileData = prefs.getString("last_file", null)
-            DebugLog.i("Open Last clicked, data: ${lastFileData?.take(50)}")
-            if (lastFileData != null) {
-                val lastFile = OpenFile.fromJson(lastFileData)
-                DebugLog.i("Parsed lastFile: name=${lastFile?.name}, contentLength=${lastFile?.content?.length}")
-                if (lastFile != null) {
-                    hideStartPage()
-                    openFiles.add(lastFile)
-                    addTab(lastFile)
-                    switchToFile(lastFile)
-                    updateTabBarVisibility()
-                }
-            }
+            hideStartPage()
+            openLastFile(activate = true)
         }
     }
 
@@ -485,7 +502,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupEditor() {
         textEditor.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                lastCursor = textEditor.selectionStart.coerceAtLeast(0)
+            }
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 currentFile?.let { file ->
@@ -494,18 +513,17 @@ class MainActivity : AppCompatActivity() {
                     file.isModified = newContent != file.originalContent
                     updateTabTitle(file)
                     if (!applyingHistory && newContent != lastKnownText) {
-                        redoStack.clear()
-                        val now = System.currentTimeMillis()
-                        if (now - lastHistoryPush > 600) {
-                            undoStack.addLast(lastKnownText to textEditor.selectionStart.coerceAtLeast(0))
-                            if (undoStack.size > 100) undoStack.removeFirst()
-                            lastHistoryPush = now
-                        }
+                        historyFor(file).record(
+                            lastKnownText,
+                            newContent,
+                            lastCursor,
+                            textEditor.selectionStart.coerceAtLeast(0),
+                            System.currentTimeMillis()
+                        )
                     }
                     lastKnownText = newContent
-                    updateStatusBar()
-                    updateLineNumbers()
-                    
+                    scheduleChromeRefresh()
+                    schedulePersistSession()
                 }
             }
         })
@@ -516,17 +534,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCustomMenu(anchorView: View) {
         val menuItems = listOf(
-            KodaMenuItem(1, getString(R.string.menu_new), R.drawable.ic_menu_new) { 
+            KodaMenuItem(1, getString(R.string.menu_new), R.drawable.ic_menu_new) {
                 hideStartPage()
-                newFile() 
+                newFile()
             },
-            KodaMenuItem(2, getString(R.string.menu_open), R.drawable.ic_menu_folder) { 
+            KodaMenuItem(2, getString(R.string.menu_open), R.drawable.ic_menu_folder) {
                 hideStartPage()
-                openFile() 
+                openFile()
             },
-            KodaMenuItem(7, getString(R.string.menu_open_multiple), R.drawable.ic_menu_folder) { 
+            KodaMenuItem(7, getString(R.string.menu_open_multiple), R.drawable.ic_menu_folder) {
                 hideStartPage()
-                openMultipleFiles() 
+                openMultipleFiles()
             },
             KodaMenuItem(3, getString(R.string.menu_save), R.drawable.ic_menu_save) { saveCurrentFile() },
             KodaMenuItem(4, getString(R.string.menu_save_as), R.drawable.ic_menu_save_as) { saveFileAs() },
@@ -557,15 +575,12 @@ class MainActivity : AppCompatActivity() {
         popupWindow.setBackgroundDrawable(null)
         popupWindow.isFocusable = true
         popupWindow.elevation = 8f
-        val location = IntArray(2)
-        anchorView.getLocationOnScreen(location)
         popupWindow.showAtLocation(anchorView, android.view.Gravity.TOP or android.view.Gravity.END, 16, anchorView.height + 8)
         customMenuPopupWindow = popupWindow
         popupWindow.setOnDismissListener { customMenuPopupWindow = null }
     }
 
     private var customMenuPopupWindow: PopupWindow? = null
-
 
     private fun toggleFindReplace() {
         val bar = findViewById<View>(R.id.findReplaceBar)
@@ -630,28 +645,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-
     private fun setupUndoRedo() {
         findViewById<ImageButton>(R.id.btnEditMenu).setOnClickListener { view -> showEditMenu(view) }
     }
+
+    private fun historyFor(file: OpenFile): UndoHistory =
+        histories.getOrPut(file.id) { UndoHistory() }
+
     private fun doUndo() {
-            if (undoStack.isEmpty()) return
-            redoStack.addLast(textEditor.text.toString() to textEditor.selectionStart.coerceAtLeast(0))
-            val (text, cursor) = undoStack.removeLast()
-            applyingHistory = true; textEditor.setText(text); applyingHistory = false
-            lastKnownText = text
-            textEditor.setSelection(cursor.coerceIn(0, text.length))
-            updateStatusBar(); updateLineNumbers()
+        val file = currentFile ?: return
+        val result = historyFor(file).undo(textEditor.text.toString()) ?: return
+        applyingHistory = true
+        textEditor.setText(result.first)
+        applyingHistory = false
+        lastKnownText = result.first
+        textEditor.setSelection(result.second)
+        file.content = result.first
+        file.isModified = file.content != file.originalContent
+        updateTabTitle(file)
+        updateStatusBar(); updateLineNumbers()
     }
+
     private fun doRedo() {
-            if (redoStack.isEmpty()) return
-            undoStack.addLast(textEditor.text.toString() to textEditor.selectionStart.coerceAtLeast(0))
-            val (text, cursor) = redoStack.removeLast()
-            applyingHistory = true; textEditor.setText(text); applyingHistory = false
-            lastKnownText = text
-            textEditor.setSelection(cursor.coerceIn(0, text.length))
-            updateStatusBar(); updateLineNumbers()
+        val file = currentFile ?: return
+        val result = historyFor(file).redo(textEditor.text.toString()) ?: return
+        applyingHistory = true
+        textEditor.setText(result.first)
+        applyingHistory = false
+        lastKnownText = result.first
+        textEditor.setSelection(result.second)
+        file.content = result.first
+        file.isModified = file.content != file.originalContent
+        updateTabTitle(file)
+        updateStatusBar(); updateLineNumbers()
     }
+
     private fun setupEditorExtras() {
         textEditor.setOnClickListener { updateStatusBar() }
         (textEditor as? SelectionEditText)?.onCaretMoved = { updateStatusBar() }
@@ -662,20 +690,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEditMenu(anchorView: View) {
+        val history = currentFile?.let { historyFor(it) }
         val items = listOf(
             KodaMenuItem(1, getString(R.string.undo), R.drawable.ic_undo) { doUndo() },
             KodaMenuItem(2, getString(R.string.redo), R.drawable.ic_redo) { doRedo() },
             KodaMenuItem(3, getString(R.string.menu_find_replace), R.drawable.ic_menu_search) { toggleFindReplace() }
         )
-        showMenuPopup(anchorView, items, listOf(undoStack.isNotEmpty(), redoStack.isNotEmpty(), true))
+        showMenuPopup(anchorView, items, listOf(history?.canUndo == true, history?.canRedo == true, true))
+    }
+
+    private fun scheduleChromeRefresh() {
+        mainHandler.removeCallbacks(refreshChromeTask)
+        mainHandler.postDelayed(refreshChromeTask, 160)
     }
 
     private fun updateStatusBar() {
-        val text = textEditor.text.toString()
+        val text = textEditor.text
         val cursor = textEditor.selectionStart.coerceIn(0, text.length)
-        val before = text.substring(0, cursor)
-        val line = before.count { it == '\n' } + 1
-        val words = if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size
+        val line = TextStats.lineAt(text, cursor)
+        val words = TextStats.wordCount(text)
         findViewById<TextView>(R.id.statusLine).text = getString(R.string.status_line, line)
         findViewById<TextView>(R.id.statusCounts).text = getString(R.string.status_counts, words, text.length)
     }
@@ -698,8 +731,6 @@ class MainActivity : AppCompatActivity() {
             gutter.text = (1..lines).joinToString("\n")
             return
         }
-        // One gutter row per visual row: number on first row of a logical
-        // line, blank rows where wrap continues it.
         val rows = StringBuilder()
         var logical = 1
         var offset = 0
@@ -772,134 +803,178 @@ class MainActivity : AppCompatActivity() {
         startActivityForResult(intent, REQUEST_OPEN_MULTIPLE_FILES)
     }
 
-    private fun openFileFromUri(uri: Uri) {
+    private fun openLastFile(activate: Boolean) {
+        val last = sessionStore.loadLastFile()
+        val path = last?.path
+        if (path.isNullOrBlank()) {
+            showOpenError(getString(R.string.error_opening_missing))
+            return
+        }
+        val existing = openFiles.find { it.path == path }
+        if (existing != null) {
+            if (activate) switchToFile(existing)
+            return
+        }
+        openFileFromUri(Uri.parse(path), activate = activate)
+    }
+
+    private fun openFileFromUri(uri: Uri, activate: Boolean = true) {
         val existing = openFiles.find { it.path == uri.toString() }
         if (existing != null) {
-            switchToFile(existing)
+            if (activate) switchToFile(existing)
             return
         }
-        
-        val untitledFile = openFiles.find { it.isNew && !it.isModified && it.content.isEmpty() }
-        if (untitledFile != null) {
+
+        ioExecutor.execute {
             try {
-                tryTakePersistablePermission(uri)
-                
-                val cursor = contentResolver.query(uri, null, null, null, null)
-                cursor?.use {
-                    if (it.moveToFirst()) {
-                        val nameIndex = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        val name = if (nameIndex >= 0) it.getString(nameIndex) else "Unknown"
-                        
-                        contentResolver.openInputStream(uri)?.use { input ->
-                            val content = input.bufferedReader().readText()
-                            untitledFile.name = name
-                            untitledFile.path = uri.toString()
-                            untitledFile.content = content
-                            untitledFile.originalContent = content
-                            untitledFile.isNew = false
-                            untitledFile.isModified = false
-                            switchToFile(untitledFile)
-                            recordRecent(name, uri.toString())
-                            updateTabTitle(untitledFile)
-                            prefs.edit().putString("last_file", untitledFile.toJson()).apply()
-                            if (prefs.getBoolean("open_last", false)) {
-                                startPage.findViewById<LinearLayout>(R.id.btnOpenLast).visibility = View.VISIBLE
-                            }
-                        }
-                    }
+                val persisted = documentIo.takePersistable(uri)
+                val meta = documentIo.queryMeta(uri)
+                if (FileAccess.exceedsMax(meta.sizeBytes)) {
+                    runOnUiThread { showOpenError(getString(R.string.file_too_large)) }
+                    return@execute
                 }
+                if (FileAccess.isLarge(meta.sizeBytes)) {
+                    runOnUiThread {
+                        CustomConfirmDialog(this)
+                            .setTitle(getString(R.string.large_file_title))
+                            .setMessage(getString(R.string.large_file_message, meta.name))
+                            .setPositiveButton(getString(R.string.open_anyway)) {
+                                readAndAttach(uri, meta.name, persisted, activate)
+                            }
+                            .setNegativeButton(getString(R.string.cancel)) { }
+                            .show()
+                    }
+                } else {
+                    readAndAttach(uri, meta.name, persisted, activate)
+                }
+            } catch (e: SecurityException) {
+                runOnUiThread { promptReopen(uri) }
             } catch (e: Exception) {
                 DebugLog.e("Error opening file", e)
-                Toast.makeText(this, "Error opening file: ${e.message}", Toast.LENGTH_SHORT).show()
+                runOnUiThread { showOpenError(e.message ?: getString(R.string.error_opening_unknown)) }
             }
-            return
-        }
-            
-        try {
-            tryTakePersistablePermission(uri)
-            
-            val cursor = contentResolver.query(uri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val nameIndex = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    val name = if (nameIndex >= 0) it.getString(nameIndex) else "Unknown"
-                    
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val content = input.bufferedReader().readText()
-                        val openFile = OpenFile(
-                            name = name,
-                            path = uri.toString(),
-                            content = content,
-                            originalContent = content,
-                            isNew = false,
-                            isModified = false
-                        )
-                        openFiles.add(openFile)
-                        recordRecent(name, uri.toString())
-                        switchToFile(openFile)
-                        addTab(openFile)
-                        prefs.edit().putString("last_file", openFile.toJson()).apply()
-                        if (prefs.getBoolean("open_last", false)) {
-                            startPage.findViewById<LinearLayout>(R.id.btnOpenLast).visibility = View.VISIBLE
-                        }
-                        DebugLog.fileOpen(uri.toString(), name)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            DebugLog.e("Error opening file", e)
-            Toast.makeText(this, "Error opening file: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
-    
-    private fun tryTakePersistablePermission(uri: Uri) {
-        try {
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            contentResolver.takePersistableUriPermission(uri, takeFlags)
-        } catch (e: SecurityException) {
+
+    private fun readAndAttach(uri: Uri, name: String, persisted: Boolean, activate: Boolean) {
+        ioExecutor.execute {
             try {
-                contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (e2: SecurityException) {
-                DebugLog.w("Could not take persistable permission (may not be granted)")
+                val content = if (uri.scheme == "file" || uri.scheme == "content") {
+                    documentIo.readText(uri)
+                } else {
+                    throw IOException(getString(R.string.error_opening_unsupported))
+                }
+                runOnUiThread { attachOpenedFile(uri, name, content, persisted, activate) }
+            } catch (e: SecurityException) {
+                runOnUiThread { promptReopen(uri) }
+            } catch (e: Exception) {
+                DebugLog.e("Error opening file", e)
+                runOnUiThread { showOpenError(e.message ?: getString(R.string.error_opening_unknown)) }
             }
         }
+    }
+
+    private fun attachOpenedFile(uri: Uri, name: String, content: String, persisted: Boolean, activate: Boolean) {
+        val existing = openFiles.find { it.path == uri.toString() }
+        if (existing != null) {
+            if (activate) switchToFile(existing)
+            return
+        }
+        val untitledFile = openFiles.find { it.isNew && !it.isModified && it.content.isEmpty() }
+        val target = untitledFile ?: OpenFile()
+        target.name = name
+        target.path = uri.toString()
+        target.content = content
+        target.originalContent = content
+        target.isNew = false
+        target.isModified = false
+        if (untitledFile == null) {
+            openFiles.add(target)
+            addTab(target)
+        } else {
+            updateTabTitle(target)
+        }
+        if (activate) switchToFile(target)
+        recordRecent(name, uri.toString())
+        persistExecutor.execute {
+            sessionStore.saveLastFile(LastFileRecord(name = name, path = uri.toString()))
+        }
+        if (prefs.getBoolean("open_last", false)) {
+            startPage.findViewById<LinearLayout>(R.id.btnOpenLast).visibility = View.VISIBLE
+        }
+        DebugLog.fileOpen(uri.toString(), name)
+        if (!persisted && uri.scheme == "content") {
+            Toast.makeText(this, R.string.permission_not_persisted, Toast.LENGTH_LONG).show()
+        }
+        hideStartPage()
+        updateTabBarVisibility()
+        schedulePersistSession()
+    }
+
+    private fun showOpenError(reason: String) {
+        Toast.makeText(this, getString(R.string.error_opening, reason), Toast.LENGTH_LONG).show()
+    }
+
+    private fun promptReopen(uri: Uri) {
+        CustomConfirmDialog(this)
+            .setTitle(getString(R.string.reopen_file_title))
+            .setMessage(getString(R.string.reopen_file_message, FileAccess.displayNameFromPath(uri.lastPathSegment)))
+            .setPositiveButton(getString(R.string.reopen_file)) { openFile() }
+            .setNegativeButton(getString(R.string.cancel)) { }
+            .show()
     }
 
     private fun saveCurrentFile(isAutoSave: Boolean = false) {
         val file = currentFile ?: return
         if (isAutoSave) {
             if (file.isModified && !file.isNew && file.path != null) {
-                writeToFile(file, true)
+                writeToFile(file, false) { }
             }
             return
         }
         saveFile(file) { }
     }
 
-    // Saves one file, running the filename/folder flow for new files.
-    // onComplete reports whether the content actually reached disk, so
-    // callers (close tab, exit) only proceed after a real save.
     private fun saveFile(file: OpenFile, onComplete: (Boolean) -> Unit) {
         if (file == currentFile) {
             file.content = textEditor.text.toString()
             file.isModified = file.content != file.originalContent
         }
         if (!file.isNew && file.path != null) {
-            onComplete(writeToFile(file, true))
+            writeToFile(file, true, checkExternalChange = true, onComplete = onComplete)
             return
         }
         pendingFileForSave = file
         pendingSaveCompletion = onComplete
         val defaultFolderUri = prefs.getString("default_save_folder_uri", null)
         if (defaultFolderUri != null) {
-            pendingFileName = generateNewFileName()
+            pendingFileName = peekNewFileName()
             showFileNameInputForSave(Uri.parse(defaultFolderUri))
         } else {
             showFolderSetupPrompt()
         }
+    }
+
+    private fun showFolderSetupPrompt() {
+        if (pendingFileForSave == null) {
+            pendingFileForSave = currentFile
+        }
+        if (pendingFileName.isEmpty()) {
+            pendingFileName = peekNewFileName()
+        }
+        CustomConfirmDialog(this)
+            .setTitle(getString(R.string.setup_save_folder))
+            .setMessage(getString(R.string.setup_save_folder_message))
+            .setPositiveButton(getString(R.string.choose_folder)) {
+                openDefaultFolderPicker()
+            }
+            .setNegativeButton(getString(R.string.later)) {
+                completePendingSave(false)
+            }
+            .setOnCancelClickListener {
+                completePendingSave(false)
+            }
+            .show()
     }
 
     private fun saveFilesThenExit(files: List<OpenFile>, index: Int = 0) {
@@ -911,23 +986,22 @@ class MainActivity : AppCompatActivity() {
             if (saved) {
                 saveFilesThenExit(files, index + 1)
             }
-            // A cancelled or failed save keeps the app open with the
-            // remaining unsaved tabs intact.
         }
     }
 
-    private fun generateNewFileName(): String {
+    private fun peekNewFileName(): String {
         val counter = prefs.getInt("new_file_counter", 1)
-        val fileName = "koda-file_$counter.txt"
+        return "koda-file_$counter.txt"
+    }
+
+    private fun consumeNewFileName() {
+        val counter = prefs.getInt("new_file_counter", 1)
         prefs.edit().putInt("new_file_counter", counter + 1).apply()
-        return fileName
     }
 
     private fun showFileNameInputForSave(folderUri: Uri) {
         val file = pendingFileForSave ?: return
-        
         val defaultName = if (pendingFileName.isNotEmpty()) pendingFileName else file.name
-        
         CustomTextInputDialog(this)
             .setTitle(getString(R.string.enter_file_name))
             .setHint(getString(R.string.file_name_hint))
@@ -996,51 +1070,58 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun doSaveFileToDirectory(file: OpenFile, fileName: String, directoryUri: Uri) {
-        var createdFile: DocumentFile? = null
-        try {
-            val directory = DocumentFile.fromTreeUri(this, directoryUri)
-                ?: throw IOException("Save folder is no longer available")
-
-            val existingFile = directory.findFile(fileName)
-            val targetFile: DocumentFile
-            if (existingFile != null) {
-                // Replace in place. Deleting first would lose the original
-                // if creating or writing the new file then failed.
-                if (!existingFile.isFile) {
-                    Toast.makeText(this, R.string.folder_exists, Toast.LENGTH_SHORT).show()
-                    completePendingSave(false)
-                    return
-                }
-                targetFile = existingFile
-            } else {
-                val mimeType = getMimeType(fileName)
-                createdFile = directory.createFile(mimeType, fileName)
-                    ?: throw IOException("Could not create file")
-                targetFile = createdFile
-            }
-
-            val output = contentResolver.openOutputStream(targetFile.uri, "wt")
-                ?: throw IOException("Could not open file for writing")
-            output.use { it.write(file.content.toByteArray()) }
-
-            file.name = targetFile.name ?: fileName
-            file.path = targetFile.uri.toString()
-            file.isModified = false
-            file.isNew = false
-            file.originalContent = file.content
-            updateTabTitle(file)
-            DebugLog.fileSave(file.name, targetFile.uri.toString())
-            Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
-            completePendingSave(true)
-        } catch (e: Exception) {
-            // Do not leave a half-created empty file behind on failure.
+        ioExecutor.execute {
+            var createdFile: DocumentFile? = null
             try {
-                createdFile?.delete()
-            } catch (ignored: Exception) {
+                val directory = DocumentFile.fromTreeUri(this, directoryUri)
+                    ?: throw IOException("Save folder is no longer available")
+
+                val existingFile = directory.findFile(fileName)
+                val targetFile: DocumentFile
+                if (existingFile != null) {
+                    if (!existingFile.isFile) {
+                        runOnUiThread {
+                            Toast.makeText(this, R.string.folder_exists, Toast.LENGTH_SHORT).show()
+                            completePendingSave(false)
+                        }
+                        return@execute
+                    }
+                    targetFile = existingFile
+                } else {
+                    val mimeType = getMimeType(fileName)
+                    createdFile = directory.createFile(mimeType, fileName)
+                        ?: throw IOException("Could not create file")
+                    targetFile = createdFile
+                }
+
+                documentIo.writeText(targetFile.uri, file.content)
+                runOnUiThread {
+                    file.name = targetFile.name ?: fileName
+                    file.path = targetFile.uri.toString()
+                    file.isModified = false
+                    file.isNew = false
+                    file.originalContent = file.content
+                    consumeNewFileName()
+                    updateTabTitle(file)
+                    DebugLog.fileSave(file.name, targetFile.uri.toString())
+                    Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
+                    persistExecutor.execute {
+                        sessionStore.saveLastFile(LastFileRecord(file.name, file.path))
+                    }
+                    completePendingSave(true)
+                    schedulePersistSession()
+                }
+            } catch (e: Exception) {
+                try {
+                    createdFile?.delete()
+                } catch (_: Exception) {
+                }
+                DebugLog.e("Error saving file", e)
+                runOnUiThread {
+                    Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
+                    completePendingSave(false)
+                }
             }
-            DebugLog.e("Error saving file", e)
-            Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
-            completePendingSave(false)
         }
     }
 
@@ -1067,44 +1148,90 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun writeToFile(openFile: OpenFile, showToast: Boolean = true): Boolean {
-        return try {
-            val path = openFile.path ?: return false
-
-            if (path.startsWith("content://")) {
-                val output = contentResolver.openOutputStream(Uri.parse(path), "wt")
-                    ?: throw IOException("Could not open file for writing")
-                output.use { it.write(openFile.content.toByteArray()) }
-            } else {
-                val f = File(path)
-                FileWriter(f).use { it.write(openFile.content) }
+    private fun writeToFile(
+        openFile: OpenFile,
+        showToast: Boolean = true,
+        checkExternalChange: Boolean = true,
+        onComplete: (Boolean) -> Unit
+    ) {
+        val path = openFile.path
+        if (path == null) {
+            onComplete(false)
+            return
+        }
+        ioExecutor.execute {
+            try {
+                if (checkExternalChange && path.startsWith("content://")) {
+                    val disk = try {
+                        documentIo.readText(Uri.parse(path))
+                    } catch (e: SecurityException) {
+                        runOnUiThread {
+                            promptReopen(Uri.parse(path))
+                            onComplete(false)
+                        }
+                        return@execute
+                    }
+                    if (FileAccess.contentsDiffer(disk, openFile.originalContent) && disk != openFile.content) {
+                        runOnUiThread {
+                            CustomConfirmDialog(this)
+                                .setTitle(getString(R.string.file_changed_title))
+                                .setMessage(getString(R.string.file_changed_message, openFile.name))
+                                .setPositiveButton(getString(R.string.overwrite)) {
+                                    writeToFile(openFile, showToast, checkExternalChange = false, onComplete)
+                                }
+                                .setNegativeButton(getString(R.string.cancel)) { onComplete(false) }
+                                .setOnCancelClickListener { onComplete(false) }
+                                .show()
+                        }
+                        return@execute
+                    }
+                }
+                if (path.startsWith("content://") || path.startsWith("file://")) {
+                    documentIo.writeText(Uri.parse(path), openFile.content)
+                } else {
+                    FileWriter(File(path)).use { it.write(openFile.content) }
+                }
+                runOnUiThread {
+                    openFile.isModified = false
+                    openFile.isNew = false
+                    recordRecent(openFile.name, path)
+                    openFile.originalContent = openFile.content
+                    updateTabTitle(openFile)
+                    DebugLog.fileSave(openFile.name, path)
+                    if (showToast) {
+                        Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
+                    }
+                    persistExecutor.execute {
+                        sessionStore.saveLastFile(LastFileRecord(openFile.name, path))
+                    }
+                    schedulePersistSession()
+                    onComplete(true)
+                }
+            } catch (e: SecurityException) {
+                runOnUiThread {
+                    promptReopen(Uri.parse(path))
+                    onComplete(false)
+                }
+            } catch (e: Exception) {
+                DebugLog.e("Error saving file", e)
+                runOnUiThread {
+                    Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
+                    onComplete(false)
+                }
             }
-            openFile.isModified = false
-            openFile.isNew = false
-            recordRecent(openFile.name, path)
-            openFile.originalContent = openFile.content
-            updateTabTitle(openFile)
-            DebugLog.fileSave(openFile.name, path)
-            if (showToast) {
-                Toast.makeText(this, R.string.file_saved, Toast.LENGTH_SHORT).show()
-            }
-            true
-        } catch (e: Exception) {
-            DebugLog.e("Error saving file", e)
-            Toast.makeText(this, getString(R.string.error_saving, e.message), Toast.LENGTH_SHORT).show()
-            false
         }
     }
 
     private fun switchToFile(file: OpenFile) {
+        snapshotCurrentEditor()
         currentFile = file
-        undoStack.clear(); redoStack.clear(); lastKnownText = file.content
+        lastKnownText = file.content
         applyingHistory = true
         textEditor.setText(file.content)
         applyingHistory = false
-        updateStatusBar(); updateLineNumbers(); 
+        updateStatusBar(); updateLineNumbers()
         editorScrollView.resetScroll()
-        
+
         for (i in 0 until tabContainer.childCount) {
             val tab = tabContainer.getChildAt(i)
             val isActive = tab.tag == file.id
@@ -1122,19 +1249,19 @@ class MainActivity : AppCompatActivity() {
     private fun addTab(file: OpenFile) {
         val tab = layoutInflater.inflate(R.layout.item_tab, tabContainer, false)
         tab.tag = file.id
-        
+
         val title = tab.findViewById<TextView>(R.id.tabTitle)
         title.text = if (file.isModified) "${file.name}*" else file.name
-        
+
         val closeBtn = tab.findViewById<ImageButton>(R.id.tabClose)
         closeBtn.setOnClickListener { closeTab(file) }
-        
+
         tab.setOnClickListener { switchToFile(file) }
         tabContainer.addView(tab)
-        
+
         switchToFile(file)
         updateTabBarVisibility()
-        
+
         tabScrollView.post {
             tabScrollView.fullScroll(View.FOCUS_RIGHT)
         }
@@ -1194,10 +1321,11 @@ class MainActivity : AppCompatActivity() {
     private fun removeTab(file: OpenFile) {
         val index = openFiles.indexOf(file)
         openFiles.remove(file)
-        
+        histories.remove(file.id)
+
         val tabIndex = (0 until tabContainer.childCount).find { tabContainer.getChildAt(it).tag == file.id }
         tabIndex?.let { tabContainer.removeViewAt(it) }
-        
+
         when {
             openFiles.isEmpty() -> {
                 currentFile = null
@@ -1208,6 +1336,7 @@ class MainActivity : AppCompatActivity() {
         }
         updateTabBarVisibility()
         showStartPage()
+        schedulePersistSession()
     }
 
     private fun updateTabTitle(file: OpenFile) {
@@ -1235,7 +1364,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val openLast = prefs.getBoolean("open_last", false)
-        val hasLastFile = prefs.getString("last_file", null) != null
+        val hasLastFile = sessionStore.hasLastFile()
 
         startPage.visibility = View.VISIBLE
         updateLineNumbers()
@@ -1294,8 +1423,7 @@ class MainActivity : AppCompatActivity() {
             val clipData = data?.clipData
             if (clipData != null) {
                 for (i in 0 until clipData.itemCount) {
-                    val uri = clipData.getItemAt(i).uri
-                    openFileFromUri(uri)
+                    openFileFromUri(clipData.getItemAt(i).uri, activate = i == clipData.itemCount - 1)
                 }
             } else {
                 data?.data?.let { uri ->
@@ -1333,20 +1461,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatFolderPath(uri: Uri): String {
         val encodedPath = uri.encodedPath ?: return "Custom Folder"
-        
+
         val decodedPath = encodedPath
             .substringAfter("tree/", "")
             .replace("%3A", "/")
             .replace("%2F", "/")
             .replace("%20", " ")
-        
+
         return if (decodedPath.startsWith("primary/")) {
             "Internal Storage/" + decodedPath.substringAfter("primary/")
         } else {
             decodedPath
         }
     }
-    
+
     companion object {
         private const val REQUEST_SAVE_DIRECTORY = 100
         private const val REQUEST_OPEN_FILE = 102

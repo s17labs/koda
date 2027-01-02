@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+- Session and Open Last data now live as files in app storage, with a one-time migration from the old SharedPreferences blobs so existing tabs are kept.
+- File open and save run off the main thread. Files over 1 MB ask for confirmation, and files over 8 MB are refused.
+- Failed opens always show a localized error, including `file://` VIEW intents. Open Last re-reads the file URI and reuses an already-open tab.
+- Saving checks for external changes before overwriting, and a missing persistable URI grant asks the user to reopen the file.
+- Undo/redo keeps a bounded per-tab edit log, and status bar plus line-number updates are debounced.
+- Auto Save’s description now matches pause-time saving, and the new-file counter increments only after a successful save.
+
 ## [0.2.1] - 2026-12-30
 
 ### Fixed
